@@ -352,6 +352,16 @@ html, body, #root {
   outline: none; min-height: 55vh; overflow-wrap: anywhere; word-break: break-word;
 }
 .tiptap-body .ProseMirror > :first-child { margin-top: 0; }
+.tiptap-body .tableWrapper {
+  max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch;
+}
+.tiptap-body .ProseMirror th,
+.tiptap-body .ProseMirror td {
+  overflow-wrap: break-word; word-break: normal; max-width: 320px;
+}
+.tiptap-body .ProseMirror table code {
+  overflow-wrap: break-word; word-break: normal;
+}
 
 .btn {
   background: var(--bg-alt); border: 1px solid var(--border); color: var(--text);
@@ -383,8 +393,10 @@ html, body, #root {
 .doc ul, .doc ol { padding-left: 1.5em; }
 .doc li { margin: 0.3em 0; }
 .doc hr { border: 0; border-top: 1px solid var(--border); margin: 1.8em 0; }
-.doc table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; margin: 1em 0; font-size: 14px; }
-.doc th, .doc td { border: 1px solid var(--border); padding: 7px 10px; text-align: left; }
+.doc table { display: table; border-collapse: collapse; margin: 1em 0; font-size: 14px; }
+.doc .table-scroll table { margin: 0; }
+.doc th, .doc td { border: 1px solid var(--border); padding: 7px 10px; text-align: left; overflow-wrap: break-word; word-break: normal; max-width: 320px; }
+.doc table code { overflow-wrap: break-word; word-break: normal; }
 .doc th { background: var(--bg-alt); }
 .doc img { max-width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--border); }
 
@@ -811,8 +823,15 @@ html, body, #root {
   background: #000;
 }
 
-.csv-scroll {
+.csv-scroll,
+.table-scroll {
+  max-width: 100%;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.table-scroll {
+  margin: 1em 0;
 }
 
 .folder-picker-wrap {
@@ -1577,6 +1596,11 @@ mark.search-jump-hit {
   .doc pre {
     white-space: pre-wrap;
     word-break: break-word;
+    overflow: visible !important;
+  }
+
+  .table-scroll,
+  .csv-scroll {
     overflow: visible !important;
   }
 

@@ -167,6 +167,8 @@ export function renderMarkdownWithLinks(content, activePath, flatFiles) {
     const label = escapeHtml(cleanLang || 'text');
     return `<div class="code-block-wrap"><div class="code-block-bar"><span class="code-block-lang">${label}</span><button type="button" class="code-copy-btn">Copy</button></div><pre><code class="${cls}">${highlighted}</code></pre></div>`;
   };
+  const defaultTable = renderer.table.bind(renderer);
+  renderer.table = (token) => `<div class="table-scroll">${defaultTable(token)}</div>`;
 
   const html = mdParser.parse(transformed, { renderer });
   return { renderedHtml: html, headings: foundHeadings };

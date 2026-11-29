@@ -53,3 +53,56 @@ test('CSV table, sandboxed HTML iframe, Outline & Backlinks, and Settings API & 
     await env.cleanup();
   }
 });
+
+test('Wide Markdown table scrolls horizontally on mobile without mid-word breaks', async () => {
+  const env = await createPlaywrightVault({
+    'notes/wide-table.md': [
+      '# Three kinds of caller',
+      '',
+      '| Caller | How it gets a token | sub | scope | token_id | sid | Lifetime |',
+      '| --- | --- | --- | --- | --- | --- | --- |',
+      '| Person in a browser | `POST /auth/login` (then maybe a second factor), or Google | user id | `["*"]` (everything) | none | session id | 900s (admins 300s), renewable |',
+      '| API token (script, agent) | `POST /auth/token` with the secret made by `POST /auth/tokens` | user id | the narrower rules chosen at creation | token id | none | 900s |'
+    ].join('\n')
+  });
+
+  try {
+    const { context, page, pageErrors } = await env.openAppPage();
+    await page.getByRole('button', { name: 'wide-table.md', exact: true }).click();
+    await page.setViewportSize({ width: 390, height: 844 });
+
+    const scrollBox = page.locator('.doc .table-scroll');
+    await scrollBox.waitFor();
+
+    const metrics = await page.evaluate(() => {
+      const box = document.querySelector('.doc .table-scroll');
+      const table = box?.querySelector('table');
+      const headers = Array.from(table?.querySelectorAll('th') || []);
+      const lineCount = (el) => {
+        if (!el || !el.firstChild) return 0;
+        const range = document.createRange();
+        range.selectNodeContents(el.firstChild);
+        return range.getClientRects().length;
+      };
+      const tokenIdHeader = headers.find((el) => el.textContent?.trim() === 'token_id');
+      const lifetimeHeader = headers.find((el) => el.textContent?.trim() === 'Lifetime');
+      return {
+        boxClientWidth: box?.clientWidth || 0,
+        boxScrollWidth: box?.scrollWidth || 0,
+        docScrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+        tokenIdLines: lineCount(tokenIdHeader),
+        lifetimeLines: lineCount(lifetimeHeader)
+      };
+    });
+
+    assert.ok(metrics.boxScrollWidth > metrics.boxClientWidth, `Expected .table-scroll to overflow horizontally (${metrics.boxScrollWidth} <= ${metrics.boxClientWidth})`);
+    assert.ok(metrics.docScrollWidth <= metrics.innerWidth, `Expected no page-level horizontal overflow (${metrics.docScrollWidth} > ${metrics.innerWidth})`);
+    assert.equal(metrics.tokenIdLines, 1, `Expected single-line token_id header, got ${metrics.tokenIdLines} lines`);
+    assert.equal(metrics.lifetimeLines, 1, `Expected single-line Lifetime header, got ${metrics.lifetimeLines} lines`);
+    assert.equal(pageErrors.length, 0);
+    await context.close();
+  } finally {
+    await env.cleanup();
+  }
+});
