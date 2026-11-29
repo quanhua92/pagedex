@@ -48,7 +48,7 @@ export default function LoginScreen({ vaults = [], defaultVault = '', onAuthenti
           <img src="/pagedex-logo.svg" alt="PageDex" width="44" height="44" className="brand-logo" />
           <div>
             <h2>PageDex</h2>
-            <p className="modal-note">Enter your access token to unlock this vault.</p>
+            <p className="modal-note">Private Markdown vault. Enter the access token to unlock.</p>
           </div>
         </div>
         {vaults.length > 1 && (
@@ -100,6 +100,10 @@ export default function LoginScreen({ vaults = [], defaultVault = '', onAuthenti
             <span>{busy ? 'Unlocking...' : 'Unlock'}</span>
           </button>
         </div>
+        <p className="modal-note login-footnote">
+          Self-hosted PageDex notes server at {window.location.host}. This page never asks for
+          account passwords, payment details, or personal information.
+        </p>
       </form>
     </div>
   );
