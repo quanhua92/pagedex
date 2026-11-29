@@ -2,6 +2,16 @@
 
 All notable changes to `pagedex` will be documented in this file.
 
+## [0.1.22] - 2026-11-29
+
+### Features
+
+- **client:** improve login page wording and vault select styling (24a1e07)
+
+### Bug Fixes
+
+- **client:** prevent mobile table squishing and enable horizontal scroll (d00fac6)
+
 ## [0.1.21] - 2026-11-29
 
 ### Features
