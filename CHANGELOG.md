@@ -2,6 +2,13 @@
 
 All notable changes to `pagedex` will be documented in this file.
 
+## [0.1.21] - 2026-11-29
+
+### Features
+
+- **client:** add panel font size and toolbar icon size settings (51c1c44)
+- **client:** expand reader font size range to 10-50px (cd636b0)
+
 ## [0.1.20] - 2026-11-24
 
 ### Features
