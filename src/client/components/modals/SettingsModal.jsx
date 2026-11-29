@@ -129,8 +129,8 @@ export default function SettingsModal({
                 <label>Reader font size: {settings.fontSize}px</label>
                 <input
                   type="range"
-                  min="13"
-                  max="20"
+                  min="10"
+                  max="50"
                   value={settings.fontSize}
                   onChange={(e) => setSettings((s) => ({ ...s, fontSize: Number(e.target.value) }))}
                 />

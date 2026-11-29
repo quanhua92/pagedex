@@ -40,7 +40,7 @@ export function loadSettings() {
       ...DEFAULT_SETTINGS,
       ...p,
       theme: p.theme === 'light' ? 'light' : 'dark',
-      fontSize: Number(p.fontSize) >= 12 && Number(p.fontSize) <= 22 ? Number(p.fontSize) : 15,
+      fontSize: Number(p.fontSize) >= 10 && Number(p.fontSize) <= 50 ? Number(p.fontSize) : 15,
       lineHeight: Number(p.lineHeight) >= 1.3 && Number(p.lineHeight) <= 2.1 ? Number(p.lineHeight) : 1.65,
       maxWidth: Number(p.maxWidth) >= 560 && Number(p.maxWidth) <= 1040 ? Number(p.maxWidth) : 780,
       outlinePosition: ['right', 'bottom', 'hidden'].includes(p.outlinePosition) ? p.outlinePosition : 'right',
