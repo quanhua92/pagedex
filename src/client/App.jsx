@@ -714,7 +714,14 @@ export default function App() {
       />
       <div
         className={`app${sidebarCollapsed ? ' sidebar-collapsed' : ''}`}
-        style={{ '--sidebar-w': `${sidebarWidth}px`, '--outline-w': `${outlineWidth}px` }}
+        style={{
+          '--sidebar-w': `${sidebarWidth}px`,
+          '--outline-w': `${outlineWidth}px`,
+          '--panel-font-size': `${settings.panelFontSize}px`,
+          '--icon-size': `${settings.toolbarIconSize}px`,
+          '--icon-btn-size': `${Math.max(30, settings.toolbarIconSize + 14)}px`,
+          '--header-h': `${Math.max(44, settings.toolbarIconSize + 28)}px`
+        }}
       >
         <Sidebar
           drawerOpen={drawerOpen}

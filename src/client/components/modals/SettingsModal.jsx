@@ -136,6 +136,26 @@ export default function SettingsModal({
                 />
               </div>
               <div className="field">
+                <label>Panel font size: {settings.panelFontSize}px</label>
+                <input
+                  type="range"
+                  min="10"
+                  max="36"
+                  value={settings.panelFontSize}
+                  onChange={(e) => setSettings((s) => ({ ...s, panelFontSize: Number(e.target.value) }))}
+                />
+              </div>
+              <div className="field">
+                <label>Toolbar &amp; panel icon size: {settings.toolbarIconSize}px</label>
+                <input
+                  type="range"
+                  min="12"
+                  max="32"
+                  value={settings.toolbarIconSize}
+                  onChange={(e) => setSettings((s) => ({ ...s, toolbarIconSize: Number(e.target.value) }))}
+                />
+              </div>
+              <div className="field">
                 <label>Line height: {settings.lineHeight}</label>
                 <input
                   type="range"
