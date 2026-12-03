@@ -47,6 +47,46 @@
 |---|---|
 | ![Auth Lock Screen](./docs/images/desktop-auth.png) | ![Mobile Preview](./docs/images/mobile-preview.png) |
 
+<details>
+<summary><strong>More desktop screens</strong></summary>
+
+| Home / New Tab | Raw Markdown Editor |
+|---|---|
+| ![New Tab](./docs/images/desktop-new-tab.png) | ![Raw Editor](./docs/images/desktop-raw-edit.png) |
+
+| Split Pane (Outline & Backlinks) | Command Palette (`>`) |
+|---|---|
+| ![Split Pane](./docs/images/desktop-split-pane.png) | ![Command Palette](./docs/images/desktop-command-palette.png) |
+
+| Git Diff | Git Commit |
+|---|---|
+| ![Git Diff](./docs/images/desktop-git-diff.png) | ![Git Commit](./docs/images/desktop-git-commit.png) |
+
+| CSV Viewer | Sandboxed HTML Preview |
+|---|---|
+| ![CSV Viewer](./docs/images/desktop-csv-viewer.png) | ![HTML Preview](./docs/images/desktop-html-preview.png) |
+
+| Settings (API & MCP) | Light Theme |
+|---|---|
+| ![Settings](./docs/images/desktop-settings.png) | ![Light Theme](./docs/images/desktop-light-theme.png) |
+
+</details>
+
+<details>
+<summary><strong>More mobile screens</strong></summary>
+
+| Files Drawer | Outline Drawer | Quick Switcher | Tabs |
+|---|---|---|---|
+| ![Sidebar](./docs/images/mobile-sidebar.png) | ![Outline](./docs/images/mobile-outline.png) | ![Switcher](./docs/images/mobile-switcher.png) | ![Tabs](./docs/images/mobile-tabs.png) |
+
+| Editor | Git Diff | Settings | Auth Lock |
+|---|---|---|---|
+| ![Edit](./docs/images/mobile-edit.png) | ![Git Diff](./docs/images/mobile-git-diff.png) | ![Settings](./docs/images/mobile-settings.png) | ![Auth](./docs/images/mobile-auth.png) |
+
+</details>
+
+> Regenerate all screenshots with `pnpm build && node docs/images/capture.mjs` (uses a disposable temp vault).
+
 ## Quick Start
 
 **Requirement:** Node.js `>= 22.5.0` (uses built-in `node:sqlite` for FTS5 trigram search).
