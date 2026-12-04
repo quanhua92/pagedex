@@ -797,6 +797,7 @@ export default function App() {
               settings={settings}
               flatFiles={flatFiles}
               reloadTick={reloadTick}
+              onBumpReloadTick={() => setReloadTick((t) => t + 1)}
               readOnly={readOnly}
               setDrawerOpen={setDrawerOpen}
               openNewNoteDialog={openNewNoteDialog}

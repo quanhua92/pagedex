@@ -219,3 +219,48 @@ test('Auto-save flushes dirty edits when leaving Edit mode to Preview', async ()
     await env.cleanup();
   }
 });
+
+test('Refresh note button reloads content from disk and confirms when dirty', async () => {
+  const env = await createPlaywrightVault({
+    'notes/refresh.md': '# Refresh Test\n\nOriginal content\n'
+  });
+
+  try {
+    const { context, page, pageErrors } = await env.openAppPage();
+
+    await page.getByRole('button', { name: 'refresh.md', exact: true }).click();
+    await page.locator('.doc').getByText('Original content').waitFor();
+
+    // Update file on disk and click Refresh note
+    fs.writeFileSync(
+      path.join(env.vaultDir, 'notes/refresh.md'),
+      '# Refresh Test\n\nUpdated from disk\n'
+    );
+    await page.getByRole('button', { name: 'Refresh note' }).click();
+    await page.locator('.doc').getByText('Updated from disk').waitFor();
+
+    // Enter Raw mode, make a dirty edit, dismiss confirm -> keeps dirty edit
+    await page.getByRole('button', { name: 'Note options' }).click();
+    await page.locator('.more-menu').getByRole('button', { name: 'Raw' }).click();
+    const textarea = page.getByLabel('Raw Markdown editor');
+    await textarea.waitFor();
+    await textarea.fill('# Refresh Test\n\nUnsaved local edit\n');
+    await page.locator('.raw-editor-wrap .tiptap-toolbar').getByRole('button', { name: 'Save *' }).waitFor();
+
+    page.once('dialog', (d) => d.dismiss());
+    await page.getByRole('button', { name: 'Refresh note' }).click();
+    assert.match(await textarea.inputValue(), /Unsaved local edit/);
+
+    // Accept confirm -> discards dirty edit and reloads disk content
+    page.once('dialog', (d) => d.accept());
+    await page.getByRole('button', { name: 'Refresh note' }).click();
+    await page.waitForFunction(
+      () => document.querySelector('.raw-textarea')?.value?.includes('Updated from disk')
+    );
+
+    assert.equal(pageErrors.length, 0);
+    await context.close();
+  } finally {
+    await env.cleanup();
+  }
+});

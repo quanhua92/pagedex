@@ -17,6 +17,7 @@ export default function NotePane({
   settings,
   flatFiles,
   reloadTick,
+  onBumpReloadTick,
   readOnly,
   setDrawerOpen,
   openNewNoteDialog,
@@ -54,6 +55,15 @@ export default function NotePane({
     pane.closeTab(tabId, e);
   };
 
+  const handleRefreshNote = async () => {
+    if (!pane.activePath) return;
+    if (pane.dirty && !window.confirm('Discard unsaved changes and reload from disk?')) {
+      return;
+    }
+    await pane.openFile(pane.activePath, true, pane.activeTabId);
+    onBumpReloadTick?.();
+  };
+
   return (
     <div className={`note-pane${isSplit ? ' is-split' : ''}${isSplit && isActive ? ' active' : ''}`}>
       {isSplit && (
@@ -72,6 +82,7 @@ export default function NotePane({
         setMoreMenuOpen={pane.setMoreMenuOpen}
         viewMode={pane.viewMode}
         setViewMode={pane.setViewMode}
+        onRefreshNote={handleRefreshNote}
         loadDiff={loadDiff}
         setDeleteError={setDeleteError}
         setDeleteTarget={setDeleteTarget}

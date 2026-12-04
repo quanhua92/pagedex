@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Columns2,
   Copy,
@@ -17,6 +17,7 @@ import {
   Pin,
   PinOff,
   Printer,
+  RefreshCw,
   RotateCcw,
   Rows2,
   Trash2,
@@ -63,6 +64,7 @@ export default function TopbarAndTabs({
   setMoreMenuOpen,
   viewMode,
   setViewMode,
+  onRefreshNote,
   loadDiff,
   setDeleteError,
   setDeleteTarget,
@@ -90,6 +92,7 @@ export default function TopbarAndTabs({
 }) {
   const isOutlineActive = outlineDrawerOpen || outlinePosition !== 'hidden';
   const hasGitChanges = Boolean(activePath && gitChanges.some((c) => c.path === activePath));
+  const [refreshing, setRefreshing] = useState(false);
 
   useEffect(() => {
     if (!moreMenuOpen) return;
@@ -114,6 +117,28 @@ export default function TopbarAndTabs({
         <div className="crumbs">{activePath || 'New tab'}</div>
       </div>
       <div className="actions">
+        {activePath && onRefreshNote && (
+          <button
+            className="icon-btn"
+            aria-label="Refresh note"
+            title="Refresh note"
+            disabled={refreshing}
+            onClick={async () => {
+              setRefreshing(true);
+              try {
+                await onRefreshNote();
+              } finally {
+                setRefreshing(false);
+              }
+            }}
+          >
+            <RefreshCw
+              size={15}
+              strokeWidth={1.8}
+              style={refreshing ? { animation: 'spin 0.8s linear infinite' } : undefined}
+            />
+          </button>
+        )}
         {activePath && !readOnly && isTextEditablePath(activePath) && (() => {
           const isMd = isMarkdownPath(activePath);
           const isEditing = viewMode === 'edit' || (!isMd && viewMode === 'raw');
