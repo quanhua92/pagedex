@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { applyTabIndent } from '../lib/indent.js';
 
 export default function RawEditor({
   value,
@@ -15,6 +16,7 @@ export default function RawEditor({
   label = 'Raw Markdown'
 }) {
   const textareaRef = useRef(null);
+  const pendingSelectionRef = useRef(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
 
   useEffect(() => {
@@ -27,11 +29,21 @@ export default function RawEditor({
     return () => clearTimeout(timer);
   }, [confirmDiscard]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = textareaRef.current;
     if (!el) return;
+    const scrollParent = el.closest('.content-scroll');
+    const prevScrollTop = scrollParent?.scrollTop ?? null;
     el.style.height = 'auto';
     el.style.height = `${Math.max(el.scrollHeight, 420)}px`;
+    if (pendingSelectionRef.current) {
+      const { start, end } = pendingSelectionRef.current;
+      pendingSelectionRef.current = null;
+      el.setSelectionRange(start, end);
+    }
+    if (scrollParent && prevScrollTop !== null) {
+      scrollParent.scrollTop = prevScrollTop;
+    }
   }, [value]);
 
   function handleKeyDown(e) {
@@ -43,14 +55,10 @@ export default function RawEditor({
     if (e.key === 'Tab') {
       e.preventDefault();
       const el = e.currentTarget;
-      const start = el.selectionStart;
-      const end = el.selectionEnd;
-      const next = `${value.slice(0, start)}  ${value.slice(end)}`;
-      onChange(next);
-      requestAnimationFrame(() => {
-        el.selectionStart = start + 2;
-        el.selectionEnd = start + 2;
-      });
+      const result = applyTabIndent(value, el.selectionStart, el.selectionEnd, e.shiftKey);
+      if (!result) return;
+      pendingSelectionRef.current = { start: result.start, end: result.end };
+      onChange(result.text);
     }
   }
 

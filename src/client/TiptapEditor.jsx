@@ -4,6 +4,7 @@ import StarterKit from '@tiptap/starter-kit';
 import Image from '@tiptap/extension-image';
 import { Markdown } from 'tiptap-markdown';
 import { resolveImageUploadTarget, resolveRelative } from './lib/paths.js';
+import { applyTabIndent } from './lib/indent.js';
 
 const CODE_LANGUAGES = [
   'mermaid',
@@ -226,7 +227,7 @@ export default function TiptapEditor({
         }
         return false;
       },
-      handleKeyDown: (_view, event) => {
+      handleKeyDown: (view, event) => {
         const wiki = wikiStateRef.current;
         if (wiki.suggest && wiki.matches.length > 0) {
           if (event.key === 'ArrowDown') {
@@ -272,6 +273,25 @@ export default function TiptapEditor({
           if (event.key === 'Escape') {
             event.preventDefault();
             setSlashSuggest(null);
+            return true;
+          }
+        }
+        if (event.key === 'Tab') {
+          const { state } = view;
+          const { $from, $to } = state.selection;
+          if ($from.sameParent($to) && $from.parent.type.name === 'codeBlock') {
+            event.preventDefault();
+            const blockStart = $from.start();
+            const text = $from.parent.textContent;
+            const relStart = $from.pos - blockStart;
+            const relEnd = $to.pos - blockStart;
+            const result = applyTabIndent(text, relStart, relEnd, event.shiftKey);
+            if (!result) return true;
+            const tr = state.tr.insertText(result.text, blockStart, blockStart + text.length);
+            tr.setSelection(
+              state.selection.constructor.create(tr.doc, blockStart + result.start, blockStart + result.end)
+            );
+            view.dispatch(tr);
             return true;
           }
         }

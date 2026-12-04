@@ -329,3 +329,65 @@ test('Discard button reverts unsaved edits in both Edit and Raw modes', async ()
     await env.cleanup();
   }
 });
+
+test('RawEditor supports multi-line Tab / Shift+Tab without jumping scroll', async () => {
+  const filler = Array.from({ length: 60 }, (_, i) => `Line ${i + 1}`).join('\n');
+  const snippet = [
+    '# 1. Install',
+    '    sudo apt update',
+    '    sudo ufw enable'
+  ].join('\n');
+  const env = await createPlaywrightVault({
+    'notes/indent.md': `${filler}\n\n${snippet}\n`
+  });
+
+  try {
+    const { context, page, pageErrors } = await env.openAppPage();
+
+    await page.getByRole('button', { name: 'indent.md', exact: true }).click();
+    await page.getByRole('button', { name: 'Note options' }).click();
+    await page.locator('.more-menu').getByRole('button', { name: 'Raw' }).click();
+
+    const textarea = page.getByLabel('Raw Markdown editor');
+    await textarea.waitFor();
+    await page.waitForFunction(
+      () => document.querySelector('.raw-textarea')?.value?.includes('sudo ufw enable')
+    );
+
+    // Scroll down near bottom, select the 3-line snippet, and Shift+Tab twice
+    const scrollBefore = await page.evaluate(() => {
+      const scroller = document.querySelector('.content-scroll');
+      const ta = document.querySelector('.raw-textarea');
+      const start = ta.value.indexOf('# 1. Install');
+      const end = ta.value.indexOf('sudo ufw enable') + 'sudo ufw enable'.length;
+      ta.focus({ preventScroll: true });
+      ta.setSelectionRange(start, end);
+      scroller.scrollTop = scroller.scrollHeight;
+      return scroller.scrollTop;
+    });
+    assert.ok(scrollBefore > 100, `Expected scrolled position > 100, got ${scrollBefore}`);
+
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Shift+Tab');
+
+    const afterUnindent = await page.evaluate(() => ({
+      value: document.querySelector('.raw-textarea')?.value || '',
+      scrollTop: document.querySelector('.content-scroll')?.scrollTop ?? 0
+    }));
+    assert.match(afterUnindent.value, /# 1\. Install\nsudo apt update\nsudo ufw enable/);
+    assert.ok(
+      Math.abs(afterUnindent.scrollTop - scrollBefore) < 30,
+      `Expected scroll not to jump (before=${scrollBefore}, after=${afterUnindent.scrollTop})`
+    );
+
+    // Pressing Tab with the same multi-line selection re-indents all 3 lines instead of wiping them
+    await page.keyboard.press('Tab');
+    const afterIndent = await textarea.inputValue();
+    assert.match(afterIndent, /  # 1\. Install\n  sudo apt update\n  sudo ufw enable/);
+    assert.equal(pageErrors.length, 0);
+
+    await context.close();
+  } finally {
+    await env.cleanup();
+  }
+});
