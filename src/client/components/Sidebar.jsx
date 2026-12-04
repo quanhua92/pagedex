@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Eye, LogOut, Moon, MoreVertical, Pin, Plus, RefreshCw, Sun } from 'lucide-react';
 
 function findTreeNode(nodes, targetPath) {
@@ -159,6 +159,9 @@ function TreeNode({ node, activePath, filter, collapsed, hiddenSet, onToggleDir,
           if (fileLongPress.consumeClick(e)) return;
           onSelectFile(node.path, e);
         }}
+        onDoubleClick={(e) => {
+          onSelectFile(node.path, e);
+        }}
       >
         {node.name}
       </button>
@@ -219,14 +222,52 @@ export default function Sidebar({
   const [dragOverPath, setDragOverPath] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const handleSelectFile = (p, e) => {
-    const newTab = Boolean(e && (e.metaKey || e.ctrlKey || e.button === 1));
-    if (newTab && openInNewTab) {
-      openInNewTab(p, 'preview');
+  const clickTimerRef = useRef(null);
+  const cancelPendingClick = () => {
+    if (clickTimerRef.current) {
+      clearTimeout(clickTimerRef.current);
+      clickTimerRef.current = null;
+    }
+  };
+  useEffect(() => () => cancelPendingClick(), []);
+
+  const handleSelectFile = (p, e, { mode = 'preview', afterOpen } = {}) => {
+    const isAuxOrMod = Boolean(e && (e.metaKey || e.ctrlKey || e.button === 1));
+    if (e?.type === 'dblclick') {
+      cancelPendingClick();
+      if (openInNewTab) {
+        openInNewTab(p, mode);
+      } else {
+        setViewMode(mode);
+        openFile(p);
+      }
+      afterOpen?.();
       return;
     }
-    setViewMode('preview');
-    openFile(p);
+    if (isAuxOrMod && openInNewTab) {
+      cancelPendingClick();
+      openInNewTab(p, mode);
+      afterOpen?.();
+      return;
+    }
+    if (e?.type === 'click' && e.detail >= 2) {
+      cancelPendingClick();
+      return;
+    }
+    if (!e || e.detail === 0 || !openInNewTab) {
+      cancelPendingClick();
+      setViewMode(mode);
+      openFile(p);
+      afterOpen?.();
+      return;
+    }
+    cancelPendingClick();
+    clickTimerRef.current = setTimeout(() => {
+      clickTimerRef.current = null;
+      setViewMode(mode);
+      openFile(p);
+      afterOpen?.();
+    }, 220);
   };
 
   const togglePinnedDir = (dirPath) => {
@@ -474,11 +515,18 @@ export default function Sidebar({
                   <button
                     className={`tree-file${c.path === activePath ? ' active' : ''}`}
                     title={c.path}
-                    onClick={() => {
+                    onAuxClick={(e) => {
+                      if (c.status === 'D' || e.button !== 1) return;
+                      e.preventDefault();
+                      handleSelectFile(c.path, e, { mode: 'diff', afterOpen: () => loadDiff(c.path) });
+                    }}
+                    onClick={(e) => {
                       if (c.status === 'D') return;
-                      setViewMode('diff');
-                      openFile(c.path);
-                      loadDiff(c.path);
+                      handleSelectFile(c.path, e, { mode: 'diff', afterOpen: () => loadDiff(c.path) });
+                    }}
+                    onDoubleClick={(e) => {
+                      if (c.status === 'D') return;
+                      handleSelectFile(c.path, e, { mode: 'diff', afterOpen: () => loadDiff(c.path) });
                     }}
                   >
                     <span className={`git-badge git-${c.status}`}>{c.status}</span>

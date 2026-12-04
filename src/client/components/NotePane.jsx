@@ -72,6 +72,8 @@ export default function NotePane({
           activeTabId={pane.activeTabId}
           switchTab={pane.switchTab}
           closeTab={handleCloseTab}
+          closeOtherTabs={pane.closeOtherTabs}
+          closeAllTabs={pane.closeAllTabs}
           createNewTab={pane.createNewTab}
         />
       )}

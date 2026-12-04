@@ -116,6 +116,8 @@ export default function App() {
     openInNewTab,
     createNewTab,
     closeTab,
+    closeOtherTabs,
+    closeAllTabs,
     switchTab,
     saveActiveNote,
     renderedHtml,
@@ -778,6 +780,8 @@ export default function App() {
               activeTabId={activeTabId}
               switchTab={switchTab}
               closeTab={closeTab}
+              closeOtherTabs={closeOtherTabs}
+              closeAllTabs={closeAllTabs}
               createNewTab={createNewTab}
             />
           )}

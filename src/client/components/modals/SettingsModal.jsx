@@ -280,7 +280,7 @@ export default function SettingsModal({
                 {[
                   ['Open Quick Switcher', ['Cmd/Ctrl + K', 'Cmd/Ctrl + O', '/']],
                   ['Previous / next tab', ['[', ']', 'Alt + [ / ]']],
-                  ['Open file in new tab (sidebar)', ['Cmd/Ctrl + Click', 'Middle-click']],
+                  ['Open file in new tab (sidebar)', ['Double-click', 'Cmd/Ctrl + Click', 'Middle-click']],
                   ['Toggle left files sidebar', ['Cmd/Ctrl + \\']],
                   ['Toggle right outline sidebar', ['Cmd/Ctrl + /']],
                   ['Toggle Preview / Edit', ['Cmd/Ctrl + E']],

@@ -242,6 +242,55 @@ export function usePaneState({
     }
   }
 
+  async function closeOtherTabs(id) {
+    const list = tabsRef.current;
+    const keep = list.find((t) => t.id === id);
+    if (!keep || list.length <= 1) return;
+    const isKeepingActive = id === activeTabIdRef.current;
+    if (!isKeepingActive && dirtyRef.current) {
+      if (autoSave && !readOnly) {
+        await flushIfAutoSave();
+      } else if (!window.confirm('You have unsaved changes. Discard and close other tabs?')) {
+        return;
+      }
+    }
+    setTabs([keep]);
+    if (!isKeepingActive) {
+      dirtyRef.current = false;
+      setDirty(false);
+      activeTabIdRef.current = keep.id;
+      activePathRef.current = keep.path || '';
+      setActiveTabId(keep.id);
+      if (keep.path) {
+        openFile(keep.path, false, keep.id);
+      } else {
+        setContent('');
+        setDraftContent('');
+        if (persistNavigation) location.hash = '';
+      }
+    }
+  }
+
+  async function closeAllTabs() {
+    if (dirtyRef.current) {
+      if (autoSave && !readOnly) {
+        await flushIfAutoSave();
+      } else if (!window.confirm('You have unsaved changes. Discard and close all tabs?')) {
+        return;
+      }
+    }
+    const fresh = { id: makeTabId(), path: null, title: 'New tab', preview: '' };
+    setTabs([fresh]);
+    activeTabIdRef.current = fresh.id;
+    activePathRef.current = '';
+    setActiveTabId(fresh.id);
+    setContent('');
+    setDraftContent('');
+    dirtyRef.current = false;
+    setDirty(false);
+    if (persistNavigation) location.hash = '';
+  }
+
   async function switchTab(tab) {
     if (tab.id !== activeTabIdRef.current) {
       await flushIfAutoSave();
@@ -367,6 +416,8 @@ export function usePaneState({
     createNewTab,
     resetPane,
     closeTab,
+    closeOtherTabs,
+    closeAllTabs,
     switchTab,
     saveActiveNote,
     discardDraft,

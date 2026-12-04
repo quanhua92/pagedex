@@ -34,8 +34,21 @@ export function DesktopTabs({
   activeTabId,
   switchTab,
   closeTab,
+  closeOtherTabs,
+  closeAllTabs,
   createNewTab
 }) {
+  const [tabMenu, setTabMenu] = useState(null); // { tabId, x, y }
+
+  useEffect(() => {
+    if (!tabMenu) return;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setTabMenu(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [tabMenu]);
+
   return (
     <div className="desktop-tabs">
       {tabs.map((tab) => (
@@ -43,6 +56,12 @@ export function DesktopTabs({
           key={tab.id}
           className={`desktop-tab${tab.id === activeTabId ? ' active' : ''}`}
           onClick={() => switchTab(tab)}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            const x = Math.max(8, Math.min(e.clientX, window.innerWidth - 180));
+            const y = Math.max(8, Math.min(e.clientY, window.innerHeight - 140));
+            setTabMenu({ tabId: tab.id, x, y });
+          }}
         >
           <span className="desktop-tab-title">{tab.title}</span>
           <button className="desktop-tab-close" onClick={(e) => closeTab(tab.id, e)}>
@@ -53,6 +72,65 @@ export function DesktopTabs({
       <button className="desktop-tab-add" title="New tab" onClick={createNewTab}>
         +
       </button>
+      {tabMenu && (
+        <div
+          style={{ position: 'fixed', inset: 0, zIndex: 59 }}
+          onClick={() => setTabMenu(null)}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            setTabMenu(null);
+          }}
+        >
+          <div
+            className="file-ctx-menu"
+            role="menu"
+            aria-label="Tab options"
+            style={{ left: tabMenu.x, top: tabMenu.y }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              role="menuitem"
+              className="more-item"
+              onClick={() => {
+                const id = tabMenu.tabId;
+                setTabMenu(null);
+                closeTab(id);
+              }}
+            >
+              <span>Close</span>
+            </button>
+            {closeOtherTabs && (
+              <button
+                type="button"
+                role="menuitem"
+                className="more-item"
+                disabled={tabs.length <= 1}
+                onClick={() => {
+                  const id = tabMenu.tabId;
+                  setTabMenu(null);
+                  closeOtherTabs(id);
+                }}
+              >
+                <span>Close Others</span>
+              </button>
+            )}
+            {closeAllTabs && (
+              <button
+                type="button"
+                role="menuitem"
+                className="more-item"
+                onClick={() => {
+                  setTabMenu(null);
+                  closeAllTabs();
+                }}
+              >
+                <span>Close All</span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
