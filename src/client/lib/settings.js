@@ -9,6 +9,8 @@ export const DEFAULT_SETTINGS = {
   startupMode: 'newtab', // 'newtab' | 'readme' | 'last' | 'custom'
   startupPath: 'README.md',
   showNewTabTitle: true,
+  autoSave: true,
+  autoSaveInterval: 10,
   autoCollapsed: ['apps', 'backups', '.ipynb_checkpoints'],
   autoExpandDepth: 2,
   imageUploadDir: 'same',
@@ -49,6 +51,13 @@ export function loadSettings() {
       maxWidth: Number(p.maxWidth) >= 560 && Number(p.maxWidth) <= 1040 ? Number(p.maxWidth) : 780,
       outlinePosition: ['right', 'bottom', 'hidden'].includes(p.outlinePosition) ? p.outlinePosition : 'right',
       showNewTabTitle: typeof p.showNewTabTitle === 'boolean' ? p.showNewTabTitle : true,
+      autoSave: typeof p.autoSave === 'boolean' ? p.autoSave : DEFAULT_SETTINGS.autoSave,
+      autoSaveInterval:
+        Number.isInteger(Number(p.autoSaveInterval)) &&
+        Number(p.autoSaveInterval) >= 1 &&
+        Number(p.autoSaveInterval) <= 300
+          ? Number(p.autoSaveInterval)
+          : DEFAULT_SETTINGS.autoSaveInterval,
       autoCollapsed: Array.isArray(p.autoCollapsed) ? p.autoCollapsed : DEFAULT_SETTINGS.autoCollapsed,
       autoExpandDepth:
         Number.isInteger(Number(p.autoExpandDepth)) && Number(p.autoExpandDepth) >= 0 && Number(p.autoExpandDepth) <= 10

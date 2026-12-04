@@ -99,6 +99,35 @@ export default function SettingsModal({
                   onChange={(e) => setSettings((s) => ({ ...s, showNewTabTitle: e.target.checked }))}
                 />
               </label>
+              <label className="toggle-row">
+                <span>Auto-save edits</span>
+                <input
+                  type="checkbox"
+                  checked={settings.autoSave !== false}
+                  onChange={(e) => setSettings((s) => ({ ...s, autoSave: e.target.checked }))}
+                />
+              </label>
+              {settings.autoSave !== false && (
+                <div className="field">
+                  <label htmlFor="auto-save-interval">
+                    Auto-save interval: {settings.autoSaveInterval ?? DEFAULT_SETTINGS.autoSaveInterval}s
+                  </label>
+                  <input
+                    id="auto-save-interval"
+                    type="range"
+                    min="1"
+                    max="60"
+                    step="1"
+                    value={Math.min(60, Math.max(1, settings.autoSaveInterval ?? DEFAULT_SETTINGS.autoSaveInterval))}
+                    onChange={(e) =>
+                      setSettings((s) => ({ ...s, autoSaveInterval: Number(e.target.value) }))
+                    }
+                  />
+                  <div className="field-hint">
+                    Saves unsaved edits automatically every {settings.autoSaveInterval ?? DEFAULT_SETTINGS.autoSaveInterval}s and when leaving edit mode.
+                  </div>
+                </div>
+              )}
             </>
           )}
 

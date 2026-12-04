@@ -60,6 +60,10 @@ export default function NoteViewer({
   readOnly = false
 }) {
   const editorValue = dirty ? draftContent : content;
+  const saveTitle =
+    settings.autoSave !== false
+      ? `Auto-save every ${settings.autoSaveInterval ?? 10}s (Cmd/Ctrl+S)`
+      : 'Save (Cmd/Ctrl+S)';
   const docRef = useRef(null);
   const [lightbox, setLightbox] = useState(null); // { src, alt }
   const welcomePrefix = useMemo(
@@ -350,6 +354,7 @@ export default function NoteViewer({
           maxWidth={settings.maxWidth}
           saving={saving}
           dirty={dirty}
+          saveTitle={saveTitle}
           onChange={(md) => {
             setDraftContent(md);
             setDirty(md !== content);
@@ -409,6 +414,7 @@ export default function NoteViewer({
           maxWidth={settings.maxWidth}
           saving={saving}
           dirty={dirty}
+          saveTitle={saveTitle}
           label={isMarkdown ? 'Raw Markdown' : 'Edit Text'}
           onChange={(md) => {
             setDraftContent(md);

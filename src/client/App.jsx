@@ -55,6 +55,7 @@ export default function App() {
   const [splitMode, setSplitMode] = useState('single'); // 'single' | 'right' | 'down'
   const [activePaneId, setActivePaneId] = useState('primary'); // 'primary' | 'secondary'
   const [splitRatio, setSplitRatio] = useState(0.5);
+  const [readOnly, setReadOnly] = useState(false);
   const primaryPane = usePaneState({
     initialPath,
     flatFiles,
@@ -64,7 +65,10 @@ export default function App() {
     },
     onDiffRequestedRef: loadDiffRef,
     onTabsOpenClose: () => setTabsOpen(false),
-    showToast
+    showToast,
+    autoSave: settings.autoSave !== false,
+    autoSaveInterval: settings.autoSaveInterval ?? 10,
+    readOnly
   });
   const secondaryPane = usePaneState({
     initialPath: '',
@@ -76,7 +80,10 @@ export default function App() {
     onDiffRequestedRef: loadDiffRef,
     onTabsOpenClose: () => setTabsOpen(false),
     showToast,
-    persistNavigation: false
+    persistNavigation: false,
+    autoSave: settings.autoSave !== false,
+    autoSaveInterval: settings.autoSaveInterval ?? 10,
+    readOnly
   });
   const activePane = splitMode !== 'single' && activePaneId === 'secondary' ? secondaryPane : primaryPane;
   const activePaneRef = useRef(activePane);
@@ -198,7 +205,6 @@ export default function App() {
   const [vaultTick, setVaultTick] = useState(0);
   const [pendingJumpQuery, setPendingJumpQuery] = useState('');
   const [reloadTick, setReloadTick] = useState(0);
-  const [readOnly, setReadOnly] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const {
     switcherOpen,
@@ -529,11 +535,15 @@ export default function App() {
       if (msg.type === 'reload') {
         await fetchTree();
         setReloadTick((t) => t + 1);
+        const now = Date.now();
         for (const pane of panesRef.current) {
           const currentPath = pane.activePathRef.current;
-          if (currentPath) {
-            await pane.openFile(currentPath, true, pane.activeTabIdRef.current);
-          }
+          if (!currentPath) continue;
+          if (pane.dirtyRef.current || pane.savingRef.current) continue;
+          const lastSave = pane.lastSelfSaveRef.current;
+          if (lastSave.path === currentPath && now - lastSave.at < 1500) continue;
+          if (msg.path && msg.path !== currentPath) continue;
+          await pane.openFile(currentPath, true, pane.activeTabIdRef.current);
         }
       }
     };

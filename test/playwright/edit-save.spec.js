@@ -107,3 +107,115 @@ test('Raw mode edits Markdown directly, saves to disk, and renders in Preview', 
     await env.cleanup();
   }
 });
+
+test('Auto-save is configurable in SettingsModal, saves on interval, and respects toggle off', async () => {
+  const env = await createPlaywrightVault({
+    'notes/autosave.md': '# Auto Save\n\nInitial text\n'
+  });
+
+  try {
+    const { context, page, pageErrors } = await env.openAppPage();
+
+    // Open SettingsModal and verify default ON + 10s slider
+    await page.locator('.new-tab-view').getByRole('button', { name: 'Settings' }).click();
+    const modal = page.locator('.modal');
+    await modal.waitFor();
+    const autoSaveToggle = modal.getByLabel('Auto-save edits');
+    assert.equal(await autoSaveToggle.isChecked(), true);
+    const intervalSlider = modal.locator('#auto-save-interval');
+    assert.equal(await intervalSlider.inputValue(), '10');
+
+    // Set interval to 1s via slider for fast verification
+    await intervalSlider.fill('1');
+    await modal.getByText('Auto-save interval: 1s').waitFor();
+    await modal.getByRole('button', { name: 'Done' }).click();
+    await page.waitForFunction(() => !document.querySelector('.modal'));
+
+    // Edit in Raw mode without clicking Save and verify periodic auto-save persists to disk
+    await page.getByRole('button', { name: 'autosave.md', exact: true }).click();
+    await page.locator('.doc').getByRole('heading', { name: 'Auto Save' }).waitFor();
+    await page.getByRole('button', { name: 'Note options' }).click();
+    await page.locator('.more-menu').getByRole('button', { name: 'Raw' }).click();
+
+    const textarea = page.getByLabel('Raw Markdown editor');
+    await textarea.waitFor();
+    await textarea.fill('# Auto Save\n\nSaved automatically\n');
+
+    await page.locator('.raw-editor-wrap .tiptap-toolbar').getByRole('button', { name: 'Save *' }).waitFor();
+    await page.locator('.raw-editor-wrap .tiptap-toolbar').getByRole('button', { name: 'Saved' }).waitFor({
+      timeout: 5000
+    });
+
+    const savedDisk = fs.readFileSync(path.join(env.vaultDir, 'notes/autosave.md'), 'utf8');
+    assert.match(savedDisk, /Saved automatically/);
+
+    // Disable auto-save via SettingsModal (from a new tab) and verify edits stay dirty
+    await page.getByRole('button', { name: '+' }).click();
+    await page.locator('.new-tab-view').getByRole('button', { name: 'Settings' }).click();
+    await modal.waitFor();
+    await autoSaveToggle.uncheck();
+    assert.equal(await intervalSlider.count(), 0);
+    await modal.getByRole('button', { name: 'Done' }).click();
+    await page.waitForFunction(() => !document.querySelector('.modal'));
+
+    // Switch back to autosave tab (still in Raw mode) and wait for file to finish loading
+    await page.locator('.desktop-tab', { hasText: 'autosave' }).click();
+    await textarea.waitFor();
+    await page.waitForFunction(
+      () => document.querySelector('.raw-textarea')?.value?.includes('Saved automatically')
+    );
+
+    await textarea.fill('# Auto Save\n\nManual only change\n');
+    await page.locator('.raw-editor-wrap .tiptap-toolbar').getByRole('button', { name: 'Save *' }).waitFor();
+    await page.waitForTimeout(1600);
+    assert.equal(
+      await page.locator('.raw-editor-wrap .tiptap-toolbar').getByRole('button', { name: 'Save *' }).count(),
+      1
+    );
+    const unchangedDisk = fs.readFileSync(path.join(env.vaultDir, 'notes/autosave.md'), 'utf8');
+    assert.doesNotMatch(unchangedDisk, /Manual only change/);
+    assert.equal(pageErrors.length, 0);
+
+    await context.close();
+  } finally {
+    await env.cleanup();
+  }
+});
+
+test('Auto-save flushes dirty edits when leaving Edit mode to Preview', async () => {
+  const env = await createPlaywrightVault({
+    'notes/flush.md': '# Flush Test\n\nBefore edit\n'
+  });
+
+  try {
+    const { context, page, pageErrors } = await env.openAppPage();
+
+    await page.getByRole('button', { name: 'flush.md', exact: true }).click();
+    await page.locator('.doc').getByRole('heading', { name: 'Flush Test' }).waitFor();
+    await page.getByRole('button', { name: 'Edit note' }).click();
+
+    const editor = page.locator('.tiptap-body .ProseMirror');
+    await editor.waitFor();
+    await page.waitForFunction(
+      () => document.querySelector('.tiptap-body .ProseMirror')?.textContent?.includes('Before edit')
+    );
+
+    await editor.click();
+    await page.keyboard.press('End');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('Flushed on preview switch');
+
+    await page.locator('.tiptap-toolbar').getByRole('button', { name: 'Save *' }).waitFor();
+    // Switch straight to Preview without clicking Save (10s timer has not fired yet)
+    await page.getByRole('button', { name: 'Switch to preview' }).click();
+    await page.locator('.doc').getByText('Flushed on preview switch').waitFor();
+
+    const diskContent = fs.readFileSync(path.join(env.vaultDir, 'notes/flush.md'), 'utf8');
+    assert.match(diskContent, /Flushed on preview switch/);
+    assert.equal(pageErrors.length, 0);
+
+    await context.close();
+  } finally {
+    await env.cleanup();
+  }
+});

@@ -127,6 +127,7 @@ export default function TiptapEditor({
   maxWidth,
   saving,
   dirty,
+  saveTitle,
   onChange,
   onSave,
   onSwitchToRaw
@@ -450,6 +451,7 @@ export default function TiptapEditor({
         <button
           className={`btn${dirty ? ' primary' : ''}`}
           style={onSwitchToRaw ? undefined : { marginLeft: 'auto' }}
+          title={saveTitle}
           disabled={saving}
           onClick={() => onSave(getCleanMarkdown(editor))}
         >

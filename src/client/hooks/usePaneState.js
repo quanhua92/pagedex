@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   baseTitle,
   isAudioPath,
@@ -27,7 +27,10 @@ export function usePaneState({
   onDiffRequestedRef,
   onTabsOpenClose,
   showToast,
-  persistNavigation = true
+  persistNavigation = true,
+  autoSave = true,
+  autoSaveInterval = 10,
+  readOnly = false
 }) {
   const [tabs, setTabs] = useState(() => [
     { id: makeTabId(), path: initialPath, title: baseTitle(initialPath), preview: '' }
@@ -39,18 +42,54 @@ export function usePaneState({
   const [draftContent, setDraftContent] = useState('');
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [viewMode, setViewMode] = useState('preview'); // 'preview' | 'edit' | 'diff' | 'raw'
+  const [viewMode, setViewModeState] = useState('preview'); // 'preview' | 'edit' | 'diff' | 'raw'
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
 
   const scrollRef = useRef(null);
   const activePathRef = useRef(activePath);
   const activeTabIdRef = useRef(activeTab?.id || activeTabId);
   const tabsRef = useRef(tabs);
+  const draftContentRef = useRef(draftContent);
+  const dirtyRef = useRef(dirty);
+  const savingRef = useRef(saving);
+  const viewModeRef = useRef(viewMode);
+  const lastSelfSaveRef = useRef({ path: '', at: 0 });
+  const lastAutoSaveErrorRef = useRef(0);
+  const saveActiveNoteRef = useRef(null);
   activePathRef.current = activePath;
   activeTabIdRef.current = activeTab?.id || activeTabId;
   tabsRef.current = tabs;
+  draftContentRef.current = draftContent;
+  dirtyRef.current = dirty;
+  savingRef.current = saving;
+  viewModeRef.current = viewMode;
+
+  async function flushIfAutoSave() {
+    if (autoSave && !readOnly && dirtyRef.current && activePathRef.current) {
+      await saveActiveNoteRef.current?.(draftContentRef.current, { silent: true });
+    }
+  }
+
+  function setViewMode(nextOrUpdater) {
+    const prev = viewModeRef.current;
+    const next = typeof nextOrUpdater === 'function' ? nextOrUpdater(prev) : nextOrUpdater;
+    const leavingEditor = (prev === 'edit' || prev === 'raw') && (next === 'preview' || next === 'diff');
+    if (leavingEditor && autoSave && !readOnly && dirtyRef.current && activePathRef.current) {
+      flushIfAutoSave().then(() => {
+        setViewModeState(next);
+        if (next === 'diff' && activePathRef.current) {
+          onDiffRequestedRef?.current?.(activePathRef.current);
+        }
+      });
+      return;
+    }
+    setViewModeState(next);
+  }
 
   async function openFile(relPath, preserveScroll = false, targetTabId = activeTab?.id || activeTabId) {
+    if (relPath !== activePathRef.current) {
+      await flushIfAutoSave();
+    }
     if (!relPath) {
       setContent('');
       return;
@@ -130,10 +169,11 @@ export function usePaneState({
   async function openInNewTab(relPath, mode = 'preview') {
     const existing = tabsRef.current.find((t) => t.path === relPath);
     if (existing) {
-      switchTab(existing);
+      await switchTab(existing);
       setViewMode(mode);
       return;
     }
+    await flushIfAutoSave();
     const id = `tab-${Date.now()}`;
     activePathRef.current = relPath;
     activeTabIdRef.current = id;
@@ -148,7 +188,8 @@ export function usePaneState({
     setViewMode(mode);
   }
 
-  function createNewTab() {
+  async function createNewTab() {
+    await flushIfAutoSave();
     const id = makeTabId();
     setTabs((prev) => [...prev, { id, path: null, title: 'New tab', preview: '' }]);
     setActiveTabId(id);
@@ -201,7 +242,10 @@ export function usePaneState({
     }
   }
 
-  function switchTab(tab) {
+  async function switchTab(tab) {
+    if (tab.id !== activeTabIdRef.current) {
+      await flushIfAutoSave();
+    }
     activeTabIdRef.current = tab.id;
     activePathRef.current = tab.path || '';
     setActiveTabId(tab.id);
@@ -216,25 +260,60 @@ export function usePaneState({
     }
   }
 
-  async function saveActiveNote(markdown) {
-    if (!activePath) return;
+  async function saveActiveNote(markdown, { silent = false } = {}) {
+    const targetPath = activePathRef.current;
+    if (!targetPath || readOnly || savingRef.current) return false;
+    savingRef.current = true;
     setSaving(true);
     try {
       const res = await fetch('/api/v1/file', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ path: activePath, content: markdown })
+        body: JSON.stringify({ path: targetPath, content: markdown })
       });
       if (res.ok) {
-        setContent(markdown);
-        setDraftContent(markdown);
-        setDirty(false);
-        showToast('Saved');
+        lastSelfSaveRef.current = { path: targetPath, at: Date.now() };
+        if (activePathRef.current === targetPath) {
+          setContent(markdown);
+          if (draftContentRef.current === markdown) {
+            dirtyRef.current = false;
+            setDirty(false);
+          }
+        }
+        if (!silent) showToast('Saved');
+        return true;
       }
+      if (!silent) {
+        showToast('Save failed');
+      } else if (Date.now() - lastAutoSaveErrorRef.current > 30000) {
+        lastAutoSaveErrorRef.current = Date.now();
+        showToast('Auto-save failed');
+      }
+      return false;
+    } catch {
+      if (!silent) {
+        showToast('Save failed');
+      } else if (Date.now() - lastAutoSaveErrorRef.current > 30000) {
+        lastAutoSaveErrorRef.current = Date.now();
+        showToast('Auto-save failed');
+      }
+      return false;
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   }
+  saveActiveNoteRef.current = saveActiveNote;
+
+  useEffect(() => {
+    if (!autoSave || readOnly || !activePath || !dirty) return;
+    const intervalMs = Math.max(1, Number(autoSaveInterval) || 10) * 1000;
+    const timer = setInterval(() => {
+      if (!dirtyRef.current || savingRef.current || !activePathRef.current) return;
+      saveActiveNoteRef.current?.(draftContentRef.current, { silent: true });
+    }, intervalMs);
+    return () => clearInterval(timer);
+  }, [autoSave, autoSaveInterval, readOnly, activePath, dirty]);
 
   const { renderedHtml, headings } = useMemo(() => {
     if (!isMarkdownPath(activePath) || viewMode !== 'preview' || isImagePath(activePath) || isDownloadOnlyPath(activePath)) {
@@ -271,6 +350,9 @@ export function usePaneState({
     activePathRef,
     activeTabIdRef,
     tabsRef,
+    dirtyRef,
+    savingRef,
+    lastSelfSaveRef,
     openFile,
     openInNewTab,
     createNewTab,

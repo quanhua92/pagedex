@@ -7,6 +7,7 @@ export default function RawEditor({
   maxWidth,
   saving,
   dirty,
+  saveTitle,
   onChange,
   onSave,
   onSwitchToEdit,
@@ -60,6 +61,7 @@ export default function RawEditor({
           type="button"
           className={`btn${dirty ? ' primary' : ''}`}
           style={onSwitchToEdit ? undefined : { marginLeft: 'auto' }}
+          title={saveTitle}
           disabled={saving}
           onClick={() => onSave(value)}
         >
