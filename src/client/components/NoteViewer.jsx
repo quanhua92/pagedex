@@ -52,6 +52,7 @@ export default function NoteViewer({
   setDraftContent,
   setDirty,
   saveActiveNote,
+  discardDraft,
   highlightedRawHtml,
   handleDocClick,
   renderedHtml,
@@ -360,6 +361,7 @@ export default function NoteViewer({
             setDirty(md !== content);
           }}
           onSave={saveActiveNote}
+          onDiscard={discardDraft}
           onSwitchToRaw={() => setViewMode('raw')}
         />
       ) : isHtml && viewMode === 'preview' ? (
@@ -421,6 +423,7 @@ export default function NoteViewer({
             setDirty(md !== content);
           }}
           onSave={saveActiveNote}
+          onDiscard={discardDraft}
           onSwitchToEdit={isMarkdown ? () => setViewMode('edit') : undefined}
         />
       ) : viewMode === 'raw' || !isMarkdown ? (

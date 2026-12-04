@@ -142,6 +142,7 @@ export default function NotePane({
         setDraftContent={pane.setDraftContent}
         setDirty={pane.setDirty}
         saveActiveNote={pane.saveActiveNote}
+        discardDraft={pane.discardDraft}
         highlightedRawHtml={pane.highlightedRawHtml}
         handleDocClick={handleDocClick}
         renderedHtml={pane.renderedHtml}

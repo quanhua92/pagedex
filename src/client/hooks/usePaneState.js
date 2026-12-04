@@ -315,6 +315,15 @@ export function usePaneState({
     return () => clearInterval(timer);
   }, [autoSave, autoSaveInterval, readOnly, activePath, dirty]);
 
+  function discardDraft() {
+    if (!dirtyRef.current || savingRef.current) return;
+    setDraftContent(content);
+    draftContentRef.current = content;
+    dirtyRef.current = false;
+    setDirty(false);
+    showToast('Changes discarded');
+  }
+
   const { renderedHtml, headings } = useMemo(() => {
     if (!isMarkdownPath(activePath) || viewMode !== 'preview' || isImagePath(activePath) || isDownloadOnlyPath(activePath)) {
       return { renderedHtml: '', headings: [] };
@@ -360,6 +369,7 @@ export function usePaneState({
     closeTab,
     switchTab,
     saveActiveNote,
+    discardDraft,
     renderedHtml,
     headings,
     highlightedRawHtml,

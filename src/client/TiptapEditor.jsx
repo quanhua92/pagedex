@@ -130,6 +130,7 @@ export default function TiptapEditor({
   saveTitle,
   onChange,
   onSave,
+  onDiscard,
   onSwitchToRaw
 }) {
   const [wikiSuggest, setWikiSuggest] = useState(null); // { query, from, to, left, top }
@@ -138,6 +139,7 @@ export default function TiptapEditor({
   const [slashSuggest, setSlashSuggest] = useState(null); // { query, from, to, left, top }
   const [slashIdx, setSlashIdx] = useState(0);
   const slashStateRef = useRef({ suggest: null, matches: [], idx: 0 });
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
   const contextRef = useRef({ fileKey, imageUploadDir });
   contextRef.current = { fileKey, imageUploadDir };
 
@@ -396,6 +398,16 @@ export default function TiptapEditor({
     document.querySelector('.tiptap-wiki-item.active')?.scrollIntoView({ block: 'nearest' });
   }, [wikiIdx, slashIdx]);
 
+  useEffect(() => {
+    if (!dirty) setConfirmDiscard(false);
+  }, [dirty]);
+
+  useEffect(() => {
+    if (!confirmDiscard) return;
+    const timer = setTimeout(() => setConfirmDiscard(false), 3000);
+    return () => clearTimeout(timer);
+  }, [confirmDiscard]);
+
   if (!editor) return null;
 
   return (
@@ -448,9 +460,29 @@ export default function TiptapEditor({
             Raw
           </button>
         )}
+        {dirty && onDiscard && (
+          <button
+            type="button"
+            className={`btn danger${confirmDiscard ? ' confirming' : ''}`}
+            style={onSwitchToRaw ? undefined : { marginLeft: 'auto' }}
+            title={confirmDiscard ? 'Click again to discard unsaved changes' : 'Discard unsaved changes'}
+            disabled={saving}
+            onBlur={() => setConfirmDiscard(false)}
+            onClick={() => {
+              if (!confirmDiscard) {
+                setConfirmDiscard(true);
+                return;
+              }
+              setConfirmDiscard(false);
+              onDiscard();
+            }}
+          >
+            {confirmDiscard ? 'Confirm?' : 'Discard'}
+          </button>
+        )}
         <button
           className={`btn${dirty ? ' primary' : ''}`}
-          style={onSwitchToRaw ? undefined : { marginLeft: 'auto' }}
+          style={onSwitchToRaw || (dirty && onDiscard) ? undefined : { marginLeft: 'auto' }}
           title={saveTitle}
           disabled={saving}
           onClick={() => onSave(getCleanMarkdown(editor))}

@@ -264,3 +264,68 @@ test('Refresh note button reloads content from disk and confirms when dirty', as
     await env.cleanup();
   }
 });
+
+test('Discard button reverts unsaved edits in both Edit and Raw modes', async () => {
+  const env = await createPlaywrightVault({
+    'notes/discard.md': '# Discard Test\n\nSaved body\n'
+  });
+
+  try {
+    const { context, page, pageErrors } = await env.openAppPage();
+
+    await page.getByRole('button', { name: 'discard.md', exact: true }).click();
+    await page.locator('.doc').getByRole('heading', { name: 'Discard Test' }).waitFor();
+
+    // Edit mode: Discard only appears when dirty, and reverts Tiptap content
+    await page.getByRole('button', { name: 'Edit note' }).click();
+    const editor = page.locator('.tiptap-body .ProseMirror');
+    await editor.waitFor();
+    await page.waitForFunction(
+      () => document.querySelector('.tiptap-body .ProseMirror')?.textContent?.includes('Saved body')
+    );
+    const tiptapToolbar = page.locator('.tiptap-toolbar');
+    assert.equal(await tiptapToolbar.getByRole('button', { name: 'Discard' }).count(), 0);
+
+    await editor.click();
+    await page.keyboard.press('End');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('Temporary WYSIWYG edit');
+
+    await tiptapToolbar.getByRole('button', { name: 'Save *' }).waitFor();
+    // First click arms inline Confirm? without discarding
+    await tiptapToolbar.getByRole('button', { name: 'Discard' }).click();
+    await tiptapToolbar.getByRole('button', { name: 'Confirm?' }).waitFor();
+    assert.equal(await tiptapToolbar.getByRole('button', { name: 'Save *' }).count(), 1);
+
+    // Second click discards and reverts Tiptap content
+    await tiptapToolbar.getByRole('button', { name: 'Confirm?' }).click();
+    await tiptapToolbar.getByRole('button', { name: 'Saved' }).waitFor();
+    assert.equal(await tiptapToolbar.getByRole('button', { name: 'Discard' }).count(), 0);
+    await page.waitForFunction(
+      () => !document.querySelector('.tiptap-body .ProseMirror')?.textContent?.includes('Temporary WYSIWYG edit')
+    );
+
+    // Raw mode: 2-click Discard reverts textarea back to saved content
+    await tiptapToolbar.getByRole('button', { name: 'Raw' }).click();
+    const textarea = page.getByLabel('Raw Markdown editor');
+    await textarea.waitFor();
+    const rawToolbar = page.locator('.raw-editor-wrap .tiptap-toolbar');
+    assert.equal(await rawToolbar.getByRole('button', { name: 'Discard' }).count(), 0);
+
+    await textarea.fill('# Discard Test\n\nTemporary raw edit\n');
+    await rawToolbar.getByRole('button', { name: 'Save *' }).waitFor();
+    await rawToolbar.getByRole('button', { name: 'Discard' }).click();
+    await rawToolbar.getByRole('button', { name: 'Confirm?' }).click();
+    await rawToolbar.getByRole('button', { name: 'Saved' }).waitFor();
+    assert.equal(await rawToolbar.getByRole('button', { name: 'Discard' }).count(), 0);
+    assert.equal(await textarea.inputValue(), '# Discard Test\n\nSaved body\n');
+
+    const diskContent = fs.readFileSync(path.join(env.vaultDir, 'notes/discard.md'), 'utf8');
+    assert.equal(diskContent, '# Discard Test\n\nSaved body\n');
+    assert.equal(pageErrors.length, 0);
+
+    await context.close();
+  } finally {
+    await env.cleanup();
+  }
+});

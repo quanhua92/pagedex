@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 export default function RawEditor({
   value,
@@ -10,10 +10,22 @@ export default function RawEditor({
   saveTitle,
   onChange,
   onSave,
+  onDiscard,
   onSwitchToEdit,
   label = 'Raw Markdown'
 }) {
   const textareaRef = useRef(null);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+
+  useEffect(() => {
+    if (!dirty) setConfirmDiscard(false);
+  }, [dirty]);
+
+  useEffect(() => {
+    if (!confirmDiscard) return;
+    const timer = setTimeout(() => setConfirmDiscard(false), 3000);
+    return () => clearTimeout(timer);
+  }, [confirmDiscard]);
 
   useEffect(() => {
     const el = textareaRef.current;
@@ -57,10 +69,30 @@ export default function RawEditor({
             Edit
           </button>
         )}
+        {dirty && onDiscard && (
+          <button
+            type="button"
+            className={`btn danger${confirmDiscard ? ' confirming' : ''}`}
+            style={onSwitchToEdit ? undefined : { marginLeft: 'auto' }}
+            title={confirmDiscard ? 'Click again to discard unsaved changes' : 'Discard unsaved changes'}
+            disabled={saving}
+            onBlur={() => setConfirmDiscard(false)}
+            onClick={() => {
+              if (!confirmDiscard) {
+                setConfirmDiscard(true);
+                return;
+              }
+              setConfirmDiscard(false);
+              onDiscard();
+            }}
+          >
+            {confirmDiscard ? 'Confirm?' : 'Discard'}
+          </button>
+        )}
         <button
           type="button"
           className={`btn${dirty ? ' primary' : ''}`}
-          style={onSwitchToEdit ? undefined : { marginLeft: 'auto' }}
+          style={onSwitchToEdit || (dirty && onDiscard) ? undefined : { marginLeft: 'auto' }}
           title={saveTitle}
           disabled={saving}
           onClick={() => onSave(value)}
