@@ -345,6 +345,7 @@ test('RawEditor supports multi-line Tab / Shift+Tab without jumping scroll', asy
     const { context, page, pageErrors } = await env.openAppPage();
 
     await page.getByRole('button', { name: 'indent.md', exact: true }).click();
+    await page.locator('.doc').getByText('Line 1').waitFor();
     await page.getByRole('button', { name: 'Note options' }).click();
     await page.locator('.more-menu').getByRole('button', { name: 'Raw' }).click();
 
