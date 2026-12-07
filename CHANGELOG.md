@@ -2,6 +2,24 @@
 
 All notable changes to `pagedex` will be documented in this file.
 
+## [0.1.23] - 2026-12-07
+
+### Features
+
+- **client:** open sidebar file in new tab on double-click and add tab context menu (a956494)
+- **client:** add multi-line Tab/Shift+Tab indent and fix RawEditor scroll jump (33a6bd7)
+- **client:** add inline 2-click red Discard button in Edit and Raw toolbars (ebbe69f)
+- **client:** add refresh note button to topbar actions (f534b6e)
+- **client:** add configurable periodic auto-save with flush on exit (b3c6ba6)
+
+### Tests
+
+- **e2e:** wait for indent.md to load before switching to Raw mode (efa9419)
+
+### Documentation
+
+- recapture screenshots, add desktop/mobile screens and capture script (62bd8c3)
+
 ## [0.1.22] - 2026-11-29
 
 ### Features
