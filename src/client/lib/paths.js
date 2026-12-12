@@ -11,6 +11,22 @@ export function isImagePath(p) {
   return /\.(png|jpe?g|gif|webp|svg|ico)$/i.test(p);
 }
 
+/**
+ * Images in the same folder as activePath, in natural filename order.
+ * Returns { items, index } or null when there is nothing to browse (<2 images).
+ */
+export function getImageSiblings(flatFiles, activePath) {
+  if (!activePath || !isImagePath(activePath) || !Array.isArray(flatFiles)) return null;
+  const slash = activePath.lastIndexOf('/');
+  const dir = slash === -1 ? '' : activePath.slice(0, slash);
+  const items = flatFiles
+    .filter((f) => isImagePath(f) && f.slice(0, Math.max(f.lastIndexOf('/'), 0)) === dir)
+    .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
+  const index = items.indexOf(activePath);
+  if (items.length < 2 || index === -1) return null;
+  return { items, index };
+}
+
 export function isSvgPath(p) {
   return /\.svg$/i.test(p);
 }
