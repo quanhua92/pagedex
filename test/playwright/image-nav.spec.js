@@ -65,3 +65,60 @@ test('Image nav bar: counter, buttons, keys, single tab, hidden for lone image, 
     await env.cleanup();
   }
 });
+
+test('Image swipe: left/right swipe changes image, edge starts and vertical swipes are ignored', async () => {
+  const env = await createPlaywrightVault({
+    'pics/a1.svg': svg('1'),
+    'pics/a2.svg': svg('2'),
+    'pics/a3.svg': svg('3')
+  });
+
+  try {
+    const { page, pageErrors } = await env.openAppPage();
+    const count = page.locator('.image-nav-count');
+    const text = async () => (await count.textContent()).trim();
+
+    await page.getByRole('button', { name: 'a2.svg', exact: true }).click();
+    await page.locator('.image-nav').waitFor();
+
+    const swipe = (from, to) =>
+      page.evaluate(
+        ([a, b]) => {
+          const el = document.querySelector('.img-wrap');
+          const mk = (type, pt) => {
+            const t = new Touch({ identifier: 1, target: el, clientX: pt[0], clientY: pt[1] });
+            el.dispatchEvent(
+              new TouchEvent(type, {
+                touches: type === 'touchend' ? [] : [t],
+                changedTouches: [t],
+                bubbles: true,
+                cancelable: true
+              })
+            );
+          };
+          mk('touchstart', a);
+          mk('touchmove', b);
+          mk('touchend', b);
+        },
+        [from, to]
+      );
+    const vw = await page.evaluate(() => document.documentElement.clientWidth);
+    const mid = Math.round(vw / 2);
+
+    await swipe([mid + 100, 300], [mid - 100, 300]); // swipe left -> next
+    await page.waitForFunction(() => document.querySelector('.image-nav-count')?.textContent.includes('3 / 3'));
+
+    await swipe([mid - 100, 300], [mid + 100, 300]); // swipe right -> prev
+    await page.waitForFunction(() => document.querySelector('.image-nav-count')?.textContent.includes('2 / 3'));
+
+    await swipe([mid, 200], [mid, 400]); // vertical: ignored
+    await swipe([mid, 300], [mid - 30, 300]); // too short: ignored
+    await swipe([10, 300], [10 - 100 + 200, 300]); // starts in the drawer edge zone: ignored
+    await page.waitForTimeout(150);
+    assert.equal(await text(), '2 / 3');
+
+    assert.deepEqual(pageErrors, []);
+  } finally {
+    await env.cleanup();
+  }
+});

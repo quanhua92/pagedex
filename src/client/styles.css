@@ -443,7 +443,7 @@ html, body, #root {
 [data-theme="light"] .hljs-title, [data-theme="light"] .hljs-title.function_, [data-theme="light"] .hljs-title.class_ { color: #2563eb; }
 [data-theme="light"] .hljs-type, [data-theme="light"] .hljs-built_in, [data-theme="light"] .hljs-class .hljs-title { color: #0369a1; }
 [data-theme="light"] .hljs-attr, [data-theme="light"] .hljs-attribute, [data-theme="light"] .hljs-symbol, [data-theme="light"] .hljs-bullet, [data-theme="light"] .hljs-link { color: #be185d; }
-.img-wrap { text-align: center; }
+.img-wrap { text-align: center; touch-action: pan-y pinch-zoom; }
 .img-wrap img { max-width: 100%; max-height: 80vh; }
 .image-nav {
   position: sticky; bottom: 0; z-index: 5;

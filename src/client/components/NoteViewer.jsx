@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Folder, Home, Plus, Search, Settings } from 'lucide-react';
 import { parseDelimitedText } from '../lib/csv.js';
 import { getImageSiblings, isTextEditablePath } from '../lib/paths.js';
+import { useImageSwipe } from '../lib/useImageSwipe.js';
 import ImageNavBar from './ImageNavBar.jsx';
 import TiptapEditor from '../TiptapEditor.jsx';
 import RawEditor from './RawEditor.jsx';
@@ -200,6 +201,17 @@ export default function NoteViewer({
     () => (isImg ? getImageSiblings(flatFiles, activePath) : null),
     [isImg, flatFiles, activePath]
   );
+  const imgWrapRef = useRef(null);
+  const stepImage = (delta) => {
+    if (!imageSiblings || !onNavigateImage) return;
+    const next = imageSiblings.items[imageSiblings.index + delta];
+    if (next) onNavigateImage(next);
+  };
+  useImageSwipe(imgWrapRef, {
+    enabled: !!imageSiblings && !!onNavigateImage && !lightbox,
+    onPrev: () => stepImage(-1),
+    onNext: () => stepImage(1)
+  });
   const fileUrl = activePath
     ? `/api/v1/file?path=${encodeURIComponent(activePath)}&t=${reloadTick}`
     : '';
@@ -243,7 +255,7 @@ export default function NoteViewer({
         </div>
       ) : isImg && !(isSvg && viewMode === 'raw') ? (
         <>
-          <div className="doc img-wrap">
+          <div className="doc img-wrap" ref={imgWrapRef}>
             <img
               src={fileUrl}
               alt={activePath}
