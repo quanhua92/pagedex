@@ -457,10 +457,19 @@ html, body, #root {
 .image-nav-thumb img.broken { visibility: hidden; }
 .image-nav-controls { display: flex; align-items: center; justify-content: center; gap: 14px; }
 .image-nav {
-  position: sticky; bottom: 0; z-index: 5;
+  flex: 0 0 auto;
   display: flex; flex-direction: column; align-items: center; gap: 4px;
-  padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+  padding: 8px 76px; /* side room keeps the thumbnail row clear of the floating button */
   background: var(--bg-alt); border-top: 1px solid var(--border);
+}
+/* Gallery mode: the image area is a fixed region, so the bar never moves with image shape. */
+.content-scroll.gallery { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 0; }
+.content-scroll.gallery .image-view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.content-scroll.gallery .img-wrap {
+  flex: 1; min-height: 0; max-width: none; margin: 0 0 12px; position: relative;
+}
+.content-scroll.gallery .img-wrap img {
+  position: absolute; inset: 0; margin: auto; max-width: 100%; max-height: 100%;
 }
 .image-nav-btn {
   display: inline-flex; align-items: center; justify-content: center;
@@ -784,6 +793,9 @@ html, body, #root {
   .toggle-row { padding: 12px 14px; font-size: 14px; }
   .commit-file-row { padding: 8px 10px; font-size: 14px; }
   .content-scroll { padding: 18px 16px calc(86px + env(safe-area-inset-bottom, 0px)); }
+  /* Gallery: the nav bar ends above the floating mobile pill */
+  .content-scroll.gallery { padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
+  .image-nav { padding: 8px 12px; }
   .mobile-bar {
     position: fixed; left: 50%; transform: translateX(-50%);
     bottom: calc(14px + env(safe-area-inset-bottom, 0px)); z-index: 25;

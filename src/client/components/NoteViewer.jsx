@@ -202,6 +202,7 @@ export default function NoteViewer({
     () => (isImg ? getImageSiblings(flatFiles, activePath) : null),
     [isImg, flatFiles, activePath]
   );
+  const galleryMode = Boolean(imageSiblings && onNavigateImage && isImg && !(isSvg && viewMode === 'raw'));
   const imgWrapRef = useRef(null);
   const stepImage = (delta) => {
     if (!imageSiblings || !onNavigateImage) return;
@@ -227,7 +228,7 @@ export default function NoteViewer({
         .join('/')}?t=${reloadTick}`
     : '';
   return (
-    <div ref={scrollRef} className="content-scroll">
+    <div ref={scrollRef} className={`content-scroll${galleryMode ? ' gallery' : ''}`}>
       {!activePath ? (
         <div className="new-tab-view">
           {settings.showNewTabTitle !== false && vaultName && (
@@ -259,7 +260,7 @@ export default function NoteViewer({
           </button>
         </div>
       ) : isImg && !(isSvg && viewMode === 'raw') ? (
-        <>
+        <div className="image-view">
           <div className="doc img-wrap" ref={imgWrapRef}>
             <img
               src={fileUrl}
@@ -276,7 +277,7 @@ export default function NoteViewer({
               rawUrl={(p) => `/api/v1/file?path=${encodeURIComponent(p)}&t=${reloadTick}`}
             />
           )}
-        </>
+        </div>
       ) : isPdf ? (
         <div className="media-viewer pdf-viewer">
           <div className="media-bar">

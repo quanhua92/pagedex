@@ -157,3 +157,60 @@ test('Image thumbnails: windowed row, click jumps, active marked, broken file do
     await env.cleanup();
   }
 });
+
+test('Image nav bar stays put across image ratios and clears the floating controls', async () => {
+  const sized = (w, h, label) =>
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="${w}" height="${h}" fill="teal"/><text x="4" y="20">${label}</text></svg>`;
+  const env = await createPlaywrightVault({
+    'r/a-wide.svg': sized(1600, 200, 'wide'),
+    'r/b-tall.svg': sized(200, 1600, 'tall'),
+    'r/c-small.svg': sized(40, 40, 'small')
+  });
+
+  try {
+    const { page, pageErrors } = await env.openAppPage();
+    const navTop = async () => Math.round(await page.locator('.image-nav').evaluate((el) => el.getBoundingClientRect().top));
+    const show = async (n) => {
+      await page.getByRole('button', { name: 'Next image' }).click();
+      await page.waitForFunction((t) => document.querySelector('.image-nav-count')?.textContent.includes(t), n);
+    };
+
+    await page.getByRole('button', { name: 'a-wide.svg', exact: true }).click();
+    await page.locator('.image-nav').waitFor();
+    const top1 = await navTop();
+    await show('2 / 3');
+    const top2 = await navTop();
+    await show('3 / 3');
+    const top3 = await navTop();
+    assert.equal(top1, top2, 'bar moved between wide and tall image');
+    assert.equal(top2, top3, 'bar moved between tall and small image');
+
+    // Image never overflows its region: no vertical scrolling needed
+    const scrolls = await page.locator('.content-scroll').evaluate((el) => el.scrollHeight > el.clientHeight + 1);
+    assert.equal(scrolls, false);
+
+    // Desktop: thumbnail row ends before the floating button
+    const fab = page.locator('.fab-wrap');
+    if (await fab.isVisible()) {
+      const fabLeft = await fab.evaluate((el) => el.getBoundingClientRect().left);
+      const thumbsRight = await page.locator('.image-nav-thumbs').evaluate((el) => el.getBoundingClientRect().right);
+      assert.ok(thumbsRight <= fabLeft, `thumbs (${thumbsRight}) overlap floating button (${fabLeft})`);
+    }
+
+    // Mobile: bar sits above the floating pill
+    await page.setViewportSize({ width: 390, height: 800 });
+    await page.waitForTimeout(200);
+    const mobileBar = page.locator('.mobile-bar');
+    if (await mobileBar.isVisible()) {
+      const navBottom = await page.locator('.image-nav').evaluate((el) => el.getBoundingClientRect().bottom);
+      const pillTop = await mobileBar.evaluate((el) => el.getBoundingClientRect().top);
+      assert.ok(navBottom <= pillTop, `nav bottom ${navBottom} overlaps mobile bar top ${pillTop}`);
+    } else {
+      assert.fail('mobile bar not visible at 390px width');
+    }
+
+    assert.deepEqual(pageErrors, []);
+  } finally {
+    await env.cleanup();
+  }
+});
