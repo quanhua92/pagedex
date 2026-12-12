@@ -18,6 +18,7 @@ pagedex/
 │   ├── server/
 │   │   ├── index.js                # Hono server, Origin: null guard, /api/v1, /mcp, dist/ serving
 │   │   ├── auth.js                 # Token-file auth, HMAC cookie, login rate limiting
+│   │   ├── raw-token.js            # Signed short-lived /raw path token (auth-on HTML previews)
 │   │   ├── dev.js                  # Concurrent API (:4321) + Vite (:5173) dev launcher
 │   │   ├── paths.js                # VAULT_ROOT, IGNORED, MIME_TYPES, resolveSafe, isProtectedPath
 │   │   ├── vault-cache.js          # In-memory tree, fileStats, backlinks cache
@@ -39,12 +40,13 @@ pagedex/
 │       ├── styles.css
 │       ├── lib/
 │       │   ├── useEdgeSwipe.js     # Live finger-tracking left/right drawer gestures
+│       │   ├── useImageSwipe.js    # Left/right swipe between same-folder images
 │       │   ├── settings.js
 │       │   ├── paths.js            # File-type predicates (markdown, image, pdf, audio/video, html, csv)
 │       │   ├── csv.js              # Quoted CSV/TSV parser
 │       │   └── markdown.js
-│       ├── hooks/                  # usePaneState, useGitOps, useLayoutState, useQuickSwitcher, useFileCrud
-│       ├── components/             # MultiNoteViewer, NotePane, TopbarAndTabs, NoteViewer, RawEditor, Sidebar, OutlineSidebar, modals
+│       ├── hooks/                  # usePaneState, useGitOps, useLayoutState, useQuickSwitcher, useFileCrud, useRawToken
+│       ├── components/             # MultiNoteViewer, NotePane, TopbarAndTabs, NoteViewer, ImageNavBar, RawEditor, Sidebar, OutlineSidebar, modals
 │       └── public/
 │           └── sw.js               # PWA service worker (bypasses /api/*, /mcp, SSE)
 ├── test/
@@ -65,7 +67,7 @@ pagedex/
 2. **External FTS5 cache:** `search-index.js` writes to `~/.cache/pagedex/<sha256>.db` (or `PAGEDEX_INDEX_DIR` / `PAGEDEX_INDEX_PATH`) so `npx pagedex` never creates untracked `.db` files inside the target directory.
 3. **Single-port production serving:** `vite build` outputs to `dist/`. In production / `npx`, `src/server/index.js` serves `dist/`, `/api/v1/*`, `/raw/*`, and `/mcp` on port `4321` (or `--port` / `PORT`).
 4. **Multi-era MCP endpoint (`/mcp`):** Backed by `@modelcontextprotocol/server` `createMcpHandler` (2026-07-28 `server/discover` + 2025-11-25 `initialize`) plus `WebStandardSSEServerTransport` (2024-11-05 HTTP+SSE).
-5. **Sandboxed HTML previews (`/raw/*`):** HTML previews use `<iframe src="/raw/..." sandbox="allow-scripts" />` (without `allow-same-origin`). `src/server/index.js` rejects `Origin: null` mutations on `/api/v1/*` (`403`), and `/raw/*.html` sets an origin-scoped `Content-Security-Policy` plus `Access-Control-Allow-Origin: *` for sibling assets.
+5. **Sandboxed HTML previews (`/raw/*`):** HTML previews use `<iframe src="/raw/..." sandbox="allow-scripts" />` (without `allow-same-origin`). `src/server/index.js` rejects `Origin: null` mutations on `/api/v1/*` (`403`), and `/raw/*.html` sets an origin-scoped `Content-Security-Policy` plus `Access-Control-Allow-Origin: *` for sibling assets. When vault auth is on, `/raw/*` instead requires a signed path token (`/raw/~t.<vault>.<expiry>.<sig>/<path>`, `src/server/raw-token.js`, fetched via `GET /api/v1/raw-token`) and sends `Access-Control-Allow-Origin: null`.
 
 ## Commands
 

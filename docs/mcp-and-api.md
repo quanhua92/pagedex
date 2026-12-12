@@ -60,7 +60,8 @@ See the full **[MCP Server Guide](./MCP.md)** for CLI access control (`--mcp`, `
 | `POST /api/v1/auth/logout` | Clear `pagedex_auth` session cookie |
 | `GET /api/v1/vaults` | List configured vaults and active vault ID (in multi-vault mode) |
 | `POST /api/v1/vault/select` | Switch active vault (`{ vault }`, sets `pagedex_vault` cookie) |
+| `GET /api/v1/raw-token` | Short-lived signed `/raw` path token for the active vault (`{ token: null }` when auth is off) |
 
 ## Static / Raw Route (`/raw/*`)
 
-`GET /raw/<relPath>` serves files by URL path rather than query string so HTML previews can load sibling assets (`style.css`, `app.js`, `data.json`) with relative URLs. See [Security Model](./security.md) for isolation details.
+`GET /raw/<relPath>` serves files by URL path rather than query string so HTML previews can load sibling assets (`style.css`, `app.js`, `data.json`) with relative URLs. When token auth is enabled, use `/raw/~t.<token>/<relPath>` (token from `GET /api/v1/raw-token`) or send `Authorization: Bearer <token>`; a missing or bad token returns `401`. See [Security Model](./security.md) for isolation details.

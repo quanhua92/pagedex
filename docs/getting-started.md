@@ -49,7 +49,7 @@ Override the cache location with:
 ![Desktop Preview](./images/desktop-preview.png)
 
 - **View Modes (top-right `⋮` menu):**
-  - **Preview** — rendered Markdown (with Mermaid diagrams, KaTeX math, code-block copy buttons, `![[image]]` embeds, and click-to-zoom image lightbox), read-only `.ipynb` notebooks, sandboxed HTML, PDF, audio/video, CSV/TSV tables, or images
+  - **Preview** — rendered Markdown (with Mermaid diagrams, KaTeX math, code-block copy buttons, `![[image]]` embeds, and click-to-zoom image lightbox), read-only `.ipynb` notebooks, sandboxed HTML, PDF, audio/video, CSV/TSV tables, or images (folders with 2+ images get a bottom gallery bar with prev/next, thumbnails, ←/→ keys and swipe)
   - **Edit** — lazy-loaded Tiptap WYSIWYG editor for Markdown (`.md`, `.markdown`, `.mdx`) with `/` slash commands, `[[` wikilink autocomplete, inline images, and paste/drop image upload
   - **Raw** — editable source (`RawEditor`) for Markdown and all non-binary text/code files (`.txt`, `.json`, `.js`, `.html`, `.csv`, `.svg`, etc.); read-only JSON view for `.ipynb`
   - **Diff** — line-by-line Git diff with per-line, per-hunk, and per-file discard

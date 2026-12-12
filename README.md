@@ -35,7 +35,7 @@
 | **Sync** | Built-in Git commit & push + SSE live reload (works alongside Obsidian Sync / iCloud / Syncthing) | Paid Obsidian Sync, iCloud, or community Git plugins | Automatic cloud sync |
 | **REST API & MCP** | Native `/api/v1/*` + multi-era `/mcp` (`read` / `write` / `full`, token-scoped) | Via community plugins (Local REST API / MCP) | Cloud REST API & remote OAuth MCP |
 | **Git Diff & Commit UI** | Built-in line/hunk diff, discard, commit & push | Via community plugin (e.g. Obsidian Git) | Proprietary page history (no Git) |
-| **Strengths** | Zero-lock-in (`npx`), multi-vault + per-vault auth, FTS5 trigram search, universal `[[wikilinks]]` & backlinks to any file (with WYSIWYG `[[` autocomplete), `.ipynb`/HTML/media previews, A4 print | Graph view, Canvas, 1,000+ plugins | Relational databases, Kanban, real-time team collab |
+| **Strengths** | Zero-lock-in (`npx`), multi-vault + per-vault auth, FTS5 trigram search, universal `[[wikilinks]]` & backlinks to any file (with WYSIWYG `[[` autocomplete), `.ipynb`/HTML/media previews, image gallery per folder, A4 print | Graph view, Canvas, 1,000+ plugins | Relational databases, Kanban, real-time team collab |
 
 ## Screenshots
 

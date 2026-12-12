@@ -11,10 +11,14 @@
 | **Video** | `.mp4`, `.webm`, `.mov` | `<video controls>` with HTTP `Range` seeking | — | No |
 | **Tables** | `.csv`, `.tsv` | Styled HTML `<table>` | Editable (`RawEditor`), Diff | Yes |
 | **Notebooks** | `.ipynb` | Read-only Jupyter notebook (`@jupyter-kit/react`) | Read-only JSON (`Raw`), Diff | Yes |
-| **Images** | `.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.ico` | Inline `<img>` | — | No |
+| **Images** | `.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.ico` | Inline `<img>`; folders with 2+ images get a gallery bar (see below) | — | No |
 | **SVG** | `.svg` | Inline `<img>` | Editable XML (`RawEditor`), Diff | No |
 | **Text / Code** | `.txt`, `.js`, `.ts`, `.py`, `.json`, `.yaml`, etc. | Syntax-highlighted raw view | Editable (`RawEditor`), Diff | Yes (≤ 2 MB) |
 | **Other Binaries** | `.epub`, `.zip`, `.docx`, `.sqlite`, `.db`, etc. | Download card | — | No |
+
+## Image Gallery
+
+When a folder has two or more images, opening one shows a bar pinned to the bottom of the view with previous/next buttons, an "n / N" counter and a thumbnail strip (up to 15 either side of the current image). Images are in natural filename order (`img2` before `img10`). Use the buttons, the ← / → keys, or swipe left/right on touch screens. Navigating reuses the current tab, and asks first if the tab has unsaved edits. Click an image to zoom it in the lightbox; small images scale up and a click anywhere closes it.
 
 ## HTML + Sibling Files (`style.css`, `data.json`, `app.js`)
 
