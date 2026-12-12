@@ -2,6 +2,28 @@
 
 All notable changes to `pagedex` will be documented in this file.
 
+## [0.1.24] - 2026-12-12
+
+### Features
+
+- **client:** scale small images up in lightbox and close on any click (111c343)
+- **client:** use signed /raw token for HTML previews and document it (d461c80)
+- **client:** add windowed thumbnail row to image nav bar (3d20571)
+- **client:** swipe left/right on image to browse folder images (68014c7)
+- **client:** add image nav bar with prev/next, counter and keyboard keys (f0b42b3)
+- **client:** add getImageSiblings helper for folder image browsing (1f11791)
+
+### Bug Fixes
+
+- **client:** read latest index in image nav key handler to avoid stale-listener race (7765dfd)
+- **client:** pin image nav bar to bottom so it stays put across image ratios (bb5d139)
+- **server:** require signed path token on /raw when vault auth is enabled (08214cb)
+- **client:** serialize image navigation and confirm before discarding unsaved edits (c04da72)
+
+### Documentation
+
+- document signed /raw token and image gallery (bd0d580)
+
 ## [0.1.23] - 2026-12-07
 
 ### Features
