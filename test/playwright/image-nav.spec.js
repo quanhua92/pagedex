@@ -122,3 +122,38 @@ test('Image swipe: left/right swipe changes image, edge starts and vertical swip
     await env.cleanup();
   }
 });
+
+test('Image thumbnails: windowed row, click jumps, active marked, broken file does not crash', async () => {
+  const files = {};
+  for (let i = 1; i <= 60; i += 1) files[`big/p${String(i).padStart(2, '0')}.svg`] = svg(String(i));
+  files['big/p30.svg'] = 'not an image at all';
+  const env = await createPlaywrightVault(files);
+
+  try {
+    const { page, pageErrors } = await env.openAppPage();
+    await page.getByRole('button', { name: 'p20.svg', exact: true }).click();
+    await page.locator('.image-nav').waitFor();
+
+    // Window of +-15 around index 20 => at most 31 thumbnails, never all 60
+    const thumbs = page.locator('.image-nav-thumb');
+    assert.equal(await thumbs.count(), 31);
+    assert.equal(await page.locator('.image-nav-thumb[aria-current="true"]').getAttribute('aria-label'), 'p20.svg');
+
+    // Click a thumbnail -> jumps there, window re-centres
+    await page.locator('.image-nav-thumb[aria-label="p25.svg"]').click();
+    await page.waitForFunction(() => document.querySelector('.image-nav-count')?.textContent.includes('25 / 60'));
+    assert.equal(await page.locator('.image-nav-thumb[aria-current="true"]').getAttribute('aria-label'), 'p25.svg');
+
+    // Thumbnail row does not add many tab stops
+    assert.equal(await page.locator('.image-nav-thumb[tabindex="0"]').count(), 1);
+
+    // Jump to the non-image-content file: bar survives
+    await page.keyboard.press('End');
+    await page.waitForFunction(() => document.querySelector('.image-nav-count')?.textContent.includes('60 / 60'));
+    assert.equal(await page.locator('.image-nav-thumb').count(), 16);
+
+    assert.deepEqual(pageErrors, []);
+  } finally {
+    await env.cleanup();
+  }
+});

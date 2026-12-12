@@ -1,5 +1,7 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+
+const THUMB_WINDOW = 15; // thumbnails rendered on each side of the current image
 
 const BLOCKING_UI = '.modal-backdrop, .switcher-backdrop, .sheet-backdrop, .lightbox-backdrop';
 
@@ -46,8 +48,50 @@ export default function ImageNavBar({ items, index, onNavigate, active = true, r
     }
   }, [items, index]);
 
+  const from = Math.max(0, index - THUMB_WINDOW);
+  const to = Math.min(last, index + THUMB_WINDOW);
+  const activeThumbRef = useRef(null);
+  useEffect(() => {
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    activeThumbRef.current?.scrollIntoView?.({
+      inline: 'center',
+      block: 'nearest',
+      behavior: reduce ? 'auto' : 'smooth'
+    });
+  }, [index, items]);
+
   return (
     <div className="image-nav" role="toolbar" aria-label="Image navigation">
+      {rawUrl && (
+        <div className="image-nav-thumbs">
+          {items.slice(from, to + 1).map((p, k) => {
+            const i = from + k;
+            const isCurrent = i === index;
+            return (
+              <button
+                key={p}
+                type="button"
+                ref={isCurrent ? activeThumbRef : null}
+                className={`image-nav-thumb${isCurrent ? ' active' : ''}`}
+                aria-label={p.split('/').pop()}
+                aria-current={isCurrent ? 'true' : undefined}
+                title={p.split('/').pop()}
+                tabIndex={isCurrent ? 0 : -1}
+                onClick={() => go(i)}
+              >
+                <img
+                  src={rawUrl(p)}
+                  alt=""
+                  loading="lazy"
+                  decoding="async"
+                  onError={(e) => e.currentTarget.classList.add('broken')}
+                />
+              </button>
+            );
+          })}
+        </div>
+      )}
+      <div className="image-nav-controls">
       <button
         type="button"
         className="image-nav-btn"
@@ -71,6 +115,7 @@ export default function ImageNavBar({ items, index, onNavigate, active = true, r
       >
         <ChevronRight size={18} strokeWidth={2} />
       </button>
+      </div>
     </div>
   );
 }
