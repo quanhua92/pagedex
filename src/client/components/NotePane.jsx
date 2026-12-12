@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import TopbarAndTabs, { DesktopTabs } from './TopbarAndTabs.jsx';
 import NoteViewer from './NoteViewer.jsx';
 
@@ -62,6 +62,19 @@ export default function NotePane({
     }
     await pane.openFile(pane.activePath, true, pane.activeTabId);
     onBumpReloadTick?.();
+  };
+
+  // One image navigation at a time, so held keys can't resolve out of order.
+  const navigatingRef = useRef(false);
+  const handleNavigateImage = async (p) => {
+    if (navigatingRef.current) return;
+    if (pane.dirty && !window.confirm('Discard unsaved changes and open the next image?')) return;
+    navigatingRef.current = true;
+    try {
+      await pane.openFile(p, false, pane.activeTabId);
+    } finally {
+      navigatingRef.current = false;
+    }
   };
 
   return (
@@ -151,7 +164,7 @@ export default function NotePane({
         pendingJumpQuery={pendingJumpQuery}
         onClearJumpQuery={onClearJumpQuery}
         readOnly={readOnly}
-        onNavigateImage={(p) => pane.openFile(p, false, pane.activeTabId)}
+        onNavigateImage={handleNavigateImage}
         isActive={!isSplit || isActive}
       />
     </div>
