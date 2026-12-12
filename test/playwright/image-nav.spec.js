@@ -214,3 +214,37 @@ test('Image nav bar stays put across image ratios and clears the floating contro
     await env.cleanup();
   }
 });
+
+test('Image nav: a key pressed right after the counter updates uses the new index, not a stale one', async () => {
+  const env = await createPlaywrightVault({
+    'q/i1.svg': svg('1'),
+    'q/i2.svg': svg('2'),
+    'q/i3.svg': svg('3')
+  });
+
+  try {
+    const { page, pageErrors } = await env.openAppPage();
+    await page.getByRole('button', { name: 'i3.svg', exact: true }).click();
+    await page.waitForFunction(() => document.querySelector('.image-nav-count')?.textContent.includes('3 / 3'));
+
+    // Fire ArrowRight the instant the counter text changes to "1 / 3": that is after React has updated
+    // the DOM but before effects run, the window where a re-registered listener still sees the old index.
+    await page.evaluate(() => {
+      const count = document.querySelector('.image-nav-count');
+      const obs = new MutationObserver(() => {
+        if (count.textContent.includes('1 / 3')) {
+          obs.disconnect();
+          window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+        }
+      });
+      obs.observe(count, { childList: true, characterData: true, subtree: true });
+    });
+
+    await page.keyboard.press('Home');
+    await page.waitForFunction(() => document.querySelector('.image-nav-count')?.textContent.includes('2 / 3'));
+
+    assert.deepEqual(pageErrors, []);
+  } finally {
+    await env.cleanup();
+  }
+});

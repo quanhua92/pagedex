@@ -22,23 +22,28 @@ export default function ImageNavBar({ items, index, onNavigate, active = true, r
     onNavigate(items[i]);
   };
 
+  // The key listener is registered once and reads the latest render through a ref. Re-registering it
+  // in an effect leaves a gap after the DOM updates where a fast key press would use the old index.
+  const latestRef = useRef(null);
+  latestRef.current = { index, last, active, go };
   useEffect(() => {
-    if (!active) return undefined;
     const onKey = (e) => {
+      const { index: cur, last: end, active: isActive, go: step } = latestRef.current;
+      if (!isActive) return;
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
       if (isTypingTarget(e.target) || document.querySelector(BLOCKING_UI)) return;
       let next = null;
-      if (e.key === 'ArrowLeft') next = index - 1;
-      else if (e.key === 'ArrowRight') next = index + 1;
+      if (e.key === 'ArrowLeft') next = cur - 1;
+      else if (e.key === 'ArrowRight') next = cur + 1;
       else if (e.key === 'Home') next = 0;
-      else if (e.key === 'End') next = last;
+      else if (e.key === 'End') next = end;
       if (next === null) return;
       e.preventDefault();
-      go(next);
+      step(next);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  });
+  }, []);
 
   // Warm the browser cache for the neighbours so stepping feels instant.
   useEffect(() => {
