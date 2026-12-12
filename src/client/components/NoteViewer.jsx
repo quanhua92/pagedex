@@ -3,6 +3,7 @@ import { Folder, Home, Plus, Search, Settings } from 'lucide-react';
 import { parseDelimitedText } from '../lib/csv.js';
 import { getImageSiblings, isTextEditablePath } from '../lib/paths.js';
 import { useImageSwipe } from '../lib/useImageSwipe.js';
+import { useRawToken } from '../hooks/useRawToken.js';
 import ImageNavBar from './ImageNavBar.jsx';
 import TiptapEditor from '../TiptapEditor.jsx';
 import RawEditor from './RawEditor.jsx';
@@ -218,8 +219,12 @@ export default function NoteViewer({
   const downloadUrl = activePath
     ? `/api/v1/file?path=${encodeURIComponent(activePath)}&download=1`
     : '';
+  const rawToken = useRawToken(Boolean(isHtml && activePath), vaultName);
   const rawHtmlUrl = activePath
-    ? `/raw/${activePath.split('/').map(encodeURIComponent).join('/')}?t=${reloadTick}`
+    ? `/raw/${rawToken.token ? `${rawToken.token}/` : ''}${activePath
+        .split('/')
+        .map(encodeURIComponent)
+        .join('/')}?t=${reloadTick}`
     : '';
   return (
     <div ref={scrollRef} className="content-scroll">
@@ -396,12 +401,14 @@ export default function NoteViewer({
         />
       ) : isHtml && viewMode === 'preview' ? (
         <div className="media-viewer html-viewer">
-          <iframe
-            className="html-frame"
-            src={rawHtmlUrl}
-            sandbox="allow-scripts"
-            title={activePath}
-          />
+          {rawToken.ready && (
+            <iframe
+              className="html-frame"
+              src={rawHtmlUrl}
+              sandbox="allow-scripts"
+              title={activePath}
+            />
+          )}
         </div>
       ) : isCsv && viewMode === 'preview' ? (
         <div

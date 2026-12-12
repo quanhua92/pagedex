@@ -20,6 +20,14 @@ When previewing `.html` / `.htm` files:
    - All file access passes through `resolveSafe()` (prevents `..` traversal outside `VAULT_ROOT`).
    - `/raw/*` blocks protected segments (`.git`, `node_modules`, `dist`) and `.env*` files.
 
+5. **Signed `/raw` path token (`src/server/raw-token.js`):**
+   - Sandboxed previews have a `null` origin and send no login cookie, so when a vault has auth enabled, `/raw` requires a short-lived token as the first path segment: `/raw/~t.<vault>.<expiry>.<signature>/<path>`. Relative URLs in the HTML resolve under the same prefix, so sibling files keep working.
+   - The signature is HMAC-SHA256 over the vault id and expiry, with a key derived from a vault auth token (not the token itself). It is bound to one vault, expires after 1 hour (`PAGEDEX_RAW_TTL_MS` to change), and stops working as soon as its signing key is removed from the token file.
+   - The vault is taken only from the verified token, never from `?vault`, a header or a cookie. A well-formed but invalid token returns `401` and never falls back to serving the path.
+   - The web UI fetches a token from `GET /api/v1/raw-token` (login required) and refreshes it before expiry. API clients can instead send `Authorization: Bearer <token>` to plain `/raw/<path>`.
+   - With auth on, `/raw` responses send `Access-Control-Allow-Origin: null` (sandboxed previews only, not other sites), `Referrer-Policy: no-referrer` and `Cache-Control: private`. With auth off, `/raw/<path>` and `Access-Control-Allow-Origin: *` are unchanged.
+   - A token opens every non-protected file in its vault until it expires, so treat `/raw/~t.…` URLs as secrets.
+
 ## Web & REST Authentication (`--auth-token-file`)
 
 Pass `--auth-token-file <path>` (or `PAGEDEX_AUTH_TOKEN_FILE`) to lock the Web UI and all `/api/v1/*` endpoints behind token authentication:
