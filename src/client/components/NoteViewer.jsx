@@ -496,12 +496,8 @@ export default function NoteViewer({
       )}
       {lightbox && (
         <div className="lightbox-backdrop" onClick={() => setLightbox(null)}>
-          <img
-            className="lightbox-img"
-            src={lightbox.src}
-            alt={lightbox.alt}
-            onClick={(e) => e.stopPropagation()}
-          />
+          {/* The img box fills the screen (object-fit: contain), so a click anywhere closes it. */}
+          <img className="lightbox-img" src={lightbox.src} alt={lightbox.alt} />
         </div>
       )}
     </div>

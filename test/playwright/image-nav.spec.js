@@ -248,3 +248,89 @@ test('Image nav: a key pressed right after the counter updates uses the new inde
     await env.cleanup();
   }
 });
+
+test('Lightbox: small images scale up, ratios are kept, any click or Esc closes, nav keys are blocked', async () => {
+  const sized = (w, h) =>
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect width="${w}" height="${h}" fill="teal"/></svg>`;
+  const env = await createPlaywrightVault({
+    'z/a-small.svg': sized(40, 40),
+    'z/b-wide.svg': sized(400, 100),
+    'z/c-tall.svg': sized(100, 400)
+  });
+
+  try {
+    const { page, pageErrors } = await env.openAppPage();
+    const lightbox = page.locator('.lightbox-img');
+    const open = async () => {
+      await page.locator('.img-wrap img').click();
+      await lightbox.waitFor();
+    };
+    // Rendered content size for object-fit: contain inside the img box
+    const contentRect = async () =>
+      lightbox.evaluate((img) => {
+        const b = img.getBoundingClientRect();
+        const s = Math.min(b.width / img.naturalWidth, b.height / img.naturalHeight);
+        return { w: img.naturalWidth * s, h: img.naturalHeight * s, box: { x: b.x, y: b.y, w: b.width, h: b.height } };
+      });
+
+    await page.getByRole('button', { name: 'a-small.svg', exact: true }).click();
+    await page.locator('.image-nav').waitFor();
+
+    for (const [vw, vh] of [
+      [1280, 800],
+      [390, 844]
+    ]) {
+      await page.setViewportSize({ width: vw, height: vh });
+      await page.waitForTimeout(150);
+
+      // Small 40x40 grows to fill most of the limiting dimension
+      await open();
+      let r = await contentRect();
+      assert.ok(r.w > 200, `small image only ${r.w}px wide at ${vw}x${vh}`);
+      assert.ok(Math.max(r.w / vw, r.h / vh) >= 0.8, `small image does not fill the viewport at ${vw}x${vh}`);
+      assert.ok(r.box.x >= 0 && r.box.y >= 0 && r.box.x + r.box.w <= vw && r.box.y + r.box.h <= vh);
+
+      // Clicking the image itself (which now includes the letterbox area) closes it
+      await lightbox.click();
+      await lightbox.waitFor({ state: 'detached' });
+    }
+
+    // Wide and tall keep their aspect ratio and fit inside the viewport
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.getByRole('button', { name: 'Next image' }).click();
+    await page.waitForFunction(() => document.querySelector('.image-nav-count')?.textContent.includes('2 / 3'));
+    await open();
+    let r = await contentRect();
+    assert.ok(Math.abs(r.w / r.h - 4) < 0.01, 'wide image ratio changed');
+    assert.ok(r.w >= 0.8 * (1280 - 48), 'wide image does not fill the width');
+    await page.keyboard.press('Escape');
+    await lightbox.waitFor({ state: 'detached' });
+
+    await page.getByRole('button', { name: 'Next image' }).click();
+    await page.waitForFunction(() => document.querySelector('.image-nav-count')?.textContent.includes('3 / 3'));
+    await open();
+    r = await contentRect();
+    assert.ok(Math.abs(r.w / r.h - 0.25) < 0.01, 'tall image ratio changed');
+    assert.ok(r.h >= 0.8 * (800 - 48), 'tall image does not fill the height');
+
+    // Click on the dark backdrop corner also closes
+    await page.locator('.lightbox-backdrop').click({ position: { x: 4, y: 4 } });
+    await lightbox.waitFor({ state: 'detached' });
+
+    // Nav keys are blocked while open, and work again afterwards
+    await page.keyboard.press('Home');
+    await page.waitForFunction(() => document.querySelector('.image-nav-count')?.textContent.includes('1 / 3'));
+    await open();
+    for (const key of ['ArrowRight', 'End', 'ArrowLeft']) await page.keyboard.press(key);
+    assert.equal((await page.locator('.image-nav-count').textContent()).trim(), '1 / 3');
+    assert.equal(await lightbox.count(), 1);
+    await page.keyboard.press('Escape');
+    await lightbox.waitFor({ state: 'detached' });
+    await page.keyboard.press('ArrowRight');
+    await page.waitForFunction(() => document.querySelector('.image-nav-count')?.textContent.includes('2 / 3'));
+
+    assert.deepEqual(pageErrors, []);
+  } finally {
+    await env.cleanup();
+  }
+});

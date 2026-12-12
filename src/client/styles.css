@@ -1471,12 +1471,11 @@ html, body, #root {
   cursor: zoom-out;
 }
 .lightbox-img {
-  max-width: 95vw;
-  max-height: 92vh;
+  /* Fill the padded backdrop and fit inside it: small images scale up, large ones scale down. */
+  width: 100%;
+  height: 100%;
   object-fit: contain;
-  border-radius: 8px;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
-  cursor: default;
+  cursor: zoom-out;
 }
 mark.search-jump-hit {
   background: rgba(251, 191, 36, 0.38);
