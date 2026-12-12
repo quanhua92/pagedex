@@ -10,6 +10,7 @@ import { registerFileRoutes } from './routes/files.js';
 import { registerGitRoutes } from './routes/git.js';
 import { registerEventRoutes, startAllVaultWatchers, startVaultWatcher } from './routes/events.js';
 import { authMiddleware, parseVaultCookie, registerAuthRoutes } from './auth.js';
+import { rawAuthMiddleware } from './raw-token.js';
 import {
   getActiveVault,
   getDefaultVault,
@@ -66,7 +67,7 @@ async function resolveVaultMiddleware(c, next) {
 }
 
 app.use('/api/v1/*', resolveVaultMiddleware);
-app.use('/raw/*', resolveVaultMiddleware);
+app.use('/raw/*', rawAuthMiddleware);
 app.use('/mcp', resolveVaultMiddleware);
 
 app.use('/api/v1/*', authMiddleware);

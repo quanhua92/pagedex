@@ -27,6 +27,8 @@ import {
 } from '../search-index.js';
 
 import { getActiveVault, isVaultReadOnly } from '../vault-manager.js';
+import { isVaultAuthEnabled } from '../auth.js';
+import { signRawToken } from '../raw-token.js';
 
 const PACKAGE_ROOT = path.resolve(import.meta.dirname, '../../..');
 const SERVER_INFO = (() => {
@@ -184,10 +186,20 @@ function serveFileResponse(c, full, contentType, { isDownload = false, extraHead
     return serveFileResponse(c, full, contentType, { isDownload });
   });
 
+  // Client asks for a short-lived /raw path token (null when the vault has no auth).
+  // Covered by authMiddleware, so only logged-in clients can mint one.
+  app.get('/api/v1/raw-token', (c) => {
+    const signed = signRawToken(getActiveVault());
+    c.header('Cache-Control', 'no-store');
+    return c.json(signed || { token: null });
+  });
+
   app.get('/raw/*', (c) => {
     let rel = '';
     try {
-      rel = decodeURIComponent(c.req.path.replace(/^\/raw\/?/, ''));
+      // rawAuthMiddleware strips the signed token segment and hands us the remaining path.
+      const tokenRel = c.get('rawRel');
+      rel = decodeURIComponent(tokenRel !== undefined ? tokenRel : c.req.path.replace(/^\/raw\/?/, ''));
     } catch {
       return c.text('Bad path', 400);
     }
@@ -200,9 +212,17 @@ function serveFileResponse(c, full, contentType, { isDownload = false, extraHead
     }
     const ext = path.extname(full).toLowerCase();
     const contentType = MIME_TYPES[ext] || 'application/octet-stream';
-    const extraHeaders = {
-      'Access-Control-Allow-Origin': '*'
-    };
+    // With auth on, the token lives in the URL: allow only null-origin (sandboxed preview) CORS
+    // reads instead of any site, keep the URL out of Referer, and never share cached copies.
+    const authOn = isVaultAuthEnabled(getActiveVault());
+    const extraHeaders = authOn
+      ? {
+          'Access-Control-Allow-Origin': 'null',
+          Vary: 'Origin',
+          'Referrer-Policy': 'no-referrer',
+          'Cache-Control': 'private, max-age=0, must-revalidate'
+        }
+      : { 'Access-Control-Allow-Origin': '*' };
     if (ext === '.html' || ext === '.htm') {
       const origins = buildRequestOrigins(c);
       extraHeaders['Content-Security-Policy'] =
