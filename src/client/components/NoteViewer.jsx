@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Folder, Home, Plus, Search, Settings } from 'lucide-react';
 import { parseDelimitedText } from '../lib/csv.js';
-import { isTextEditablePath } from '../lib/paths.js';
+import { getImageSiblings, isTextEditablePath } from '../lib/paths.js';
+import ImageNavBar from './ImageNavBar.jsx';
 import TiptapEditor from '../TiptapEditor.jsx';
 import RawEditor from './RawEditor.jsx';
 import NotebookViewer from './NotebookViewer.jsx';
@@ -58,7 +59,9 @@ export default function NoteViewer({
   renderedHtml,
   pendingJumpQuery = '',
   onClearJumpQuery,
-  readOnly = false
+  readOnly = false,
+  onNavigateImage,
+  isActive = true
 }) {
   const editorValue = dirty ? draftContent : content;
   const saveTitle =
@@ -193,6 +196,10 @@ export default function NoteViewer({
     return parseDelimitedText(content, delimiter);
   }, [isCsv, viewMode, content, activePath]);
 
+  const imageSiblings = useMemo(
+    () => (isImg ? getImageSiblings(flatFiles, activePath) : null),
+    [isImg, flatFiles, activePath]
+  );
   const fileUrl = activePath
     ? `/api/v1/file?path=${encodeURIComponent(activePath)}&t=${reloadTick}`
     : '';
@@ -235,13 +242,24 @@ export default function NoteViewer({
           </button>
         </div>
       ) : isImg && !(isSvg && viewMode === 'raw') ? (
-        <div className="doc img-wrap">
-          <img
-            src={fileUrl}
-            alt={activePath}
-            onClick={() => setLightbox({ src: fileUrl, alt: activePath })}
-          />
-        </div>
+        <>
+          <div className="doc img-wrap">
+            <img
+              src={fileUrl}
+              alt={activePath}
+              onClick={() => setLightbox({ src: fileUrl, alt: activePath })}
+            />
+          </div>
+          {imageSiblings && onNavigateImage && (
+            <ImageNavBar
+              items={imageSiblings.items}
+              index={imageSiblings.index}
+              onNavigate={onNavigateImage}
+              active={isActive}
+              rawUrl={(p) => `/api/v1/file?path=${encodeURIComponent(p)}&t=${reloadTick}`}
+            />
+          )}
+        </>
       ) : isPdf ? (
         <div className="media-viewer pdf-viewer">
           <div className="media-bar">

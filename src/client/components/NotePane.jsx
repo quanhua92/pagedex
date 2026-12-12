@@ -151,6 +151,8 @@ export default function NotePane({
         pendingJumpQuery={pendingJumpQuery}
         onClearJumpQuery={onClearJumpQuery}
         readOnly={readOnly}
+        onNavigateImage={(p) => pane.openFile(p, false, pane.activeTabId)}
+        isActive={!isSplit || isActive}
       />
     </div>
   );
