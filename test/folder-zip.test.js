@@ -236,3 +236,27 @@ test('a docs/docs subfolder survives a same-folder round trip', async () => {
   assert.ok(fs.existsSync(path.join(vault, 'docs/docs/x.md')));
   assert.ok(!fs.existsSync(path.join(vault, 'docs/x.md')));
 });
+
+test('streaming upload emits start, file and done events', async () => {
+  const bytes = zipSync({ 'a.txt': strToU8('a'), 'sub/b.txt': strToU8('b'), '../evil.txt': strToU8('x') });
+  const form = new FormData();
+  form.append('dir', 'streamed');
+  form.append('file', new Blob([bytes]), 'z.zip');
+  const res = await fetch(`${server.baseUrl}/api/v1/folder-zip/upload?stream=1`, { method: 'POST', body: form });
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get('content-type'), /ndjson/);
+  const events = (await res.text()).trim().split('\n').map((l) => JSON.parse(l));
+  assert.equal(events[0].type, 'start');
+  assert.equal(events.at(-1).type, 'done');
+  assert.ok(events.some((e) => e.type === 'file' && e.status === 'written' && e.path === 'streamed/sub/b.txt'));
+  assert.ok(events.some((e) => e.type === 'file' && e.status === 'skipped'));
+});
+
+test('streaming upload reports an invalid zip as an error event', async () => {
+  const form = new FormData();
+  form.append('dir', 'bad');
+  form.append('file', new Blob([new Uint8Array([1, 2, 3])]), 'z.zip');
+  const res = await fetch(`${server.baseUrl}/api/v1/folder-zip/upload?stream=1`, { method: 'POST', body: form });
+  const events = (await res.text()).trim().split('\n').map((l) => JSON.parse(l));
+  assert.equal(events.at(-1).type, 'error');
+});

@@ -40,6 +40,8 @@ export function useFileCrud({
   const [newFolderParent, setNewFolderParent] = useState('');
   const [newFolderError, setNewFolderError] = useState('');
   const uploadInputRef = useRef(null);
+  const zipXhrRef = useRef(null);
+  const [zipProgress, setZipProgress] = useState(null);
   const uploadDirRef = useRef('');
 
   async function confirmDeleteFile() {
@@ -120,21 +122,127 @@ export function useFileCrud({
     }
   }
 
-  async function handleUploadZip(fileList) {
+  function closeZipProgress() {
+    setZipProgress((p) => (p && p.running ? p : null));
+  }
+
+  function cancelZipUpload() {
+    zipXhrRef.current?.abort();
+  }
+
+  function handleUploadZip(fileList) {
     const file = Array.from(fileList || [])[0];
-    if (!file) return;
+    if (!file || zipXhrRef.current) return;
     const form = new FormData();
     form.append('dir', uploadDirRef.current || '');
     form.append('file', file);
-    const res = await fetch('/api/v1/folder-zip/upload', { method: 'POST', body: form });
-    const data = await res.json().catch(() => ({}));
-    if (res.ok) {
-      await fetchTree();
-      const skipped = data.skipped?.length || 0;
-      window.alert(`Extracted ${data.written?.length || 0} file(s)${skipped ? `, skipped ${skipped}` : ''}.`);
-    } else {
-      window.alert(data.error || 'Zip upload failed');
-    }
+
+    const state = { running: true, phase: 'upload', percent: 0, name: file.name, logs: [], total: 0, count: 0, written: 0, skipped: 0, error: '' };
+    let dirty = true;
+    const flush = () => {
+      if (dirty) {
+        dirty = false;
+        setZipProgress({ ...state, logs: state.logs.slice() });
+      }
+    };
+    const timer = setInterval(flush, 100);
+    const log = (text, kind) => {
+      state.logs.push({ text, kind });
+      if (state.logs.length > 500) state.logs.shift();
+    };
+    const update = () => {
+      dirty = true;
+    };
+    const finish = async (error) => {
+      clearInterval(timer);
+      zipXhrRef.current = null;
+      state.running = false;
+      if (error) {
+        state.error = error;
+        log(error, 'error');
+      } else {
+        state.percent = 100;
+        await fetchTree();
+      }
+      dirty = true;
+      flush();
+    };
+
+    const xhr = new XMLHttpRequest();
+    zipXhrRef.current = xhr;
+    let seen = 0;
+    let gotDone = false;
+    const parse = () => {
+      const text = xhr.responseText;
+      const end = text.lastIndexOf('\n');
+      if (end < seen) return;
+      const lines = text.slice(seen, end).split('\n');
+      seen = end + 1;
+      for (const line of lines) {
+        if (!line) continue;
+        let ev;
+        try {
+          ev = JSON.parse(line);
+        } catch {
+          continue;
+        }
+        if (ev.type === 'start') {
+          state.total = ev.total;
+          log(`Extracting ${ev.total} entries...`, 'info');
+        } else if (ev.type === 'file') {
+          state.count += 1;
+          if (ev.status === 'written') {
+            state.written += 1;
+            log(ev.path, 'ok');
+          } else {
+            state.skipped += 1;
+            log(`${ev.path} (skipped: ${ev.reason})`, 'warn');
+          }
+          if (state.total) state.percent = Math.round((state.count / state.total) * 100);
+        } else if (ev.type === 'done') {
+          gotDone = true;
+          log(`Done: ${ev.written?.length || 0} written, ${ev.skipped?.length || 0} skipped.`, 'info');
+        } else if (ev.type === 'error') {
+          state.error = ev.error;
+          log(ev.error, 'error');
+        }
+      }
+      update();
+    };
+
+    xhr.open('POST', '/api/v1/folder-zip/upload?stream=1');
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) {
+        state.percent = Math.round((e.loaded / e.total) * 100);
+        if (e.loaded === e.total) log('Upload finished, extracting...', 'info');
+        update();
+      }
+    };
+    xhr.upload.onload = () => {
+      state.phase = 'extract';
+      state.percent = 0;
+      update();
+    };
+    xhr.onprogress = () => {
+      if (xhr.status === 200) parse();
+    };
+    xhr.onload = () => {
+      if (xhr.status !== 200) {
+        let msg = `Upload failed (${xhr.status})`;
+        try {
+          msg = JSON.parse(xhr.responseText).error || msg;
+        } catch {}
+        finish(msg);
+        return;
+      }
+      parse();
+      finish(state.error || (gotDone ? '' : 'Connection ended before extraction finished'));
+    };
+    xhr.onerror = () => finish('Network error');
+    xhr.onabort = () => finish('Upload cancelled');
+    log(`Uploading ${file.name}...`, 'info');
+    setZipProgress({ ...state, logs: state.logs.slice() });
+    xhr.send(form);
   }
 
   async function performRenameOrMove(type, oldPath, cleanNew, onError) {
@@ -336,6 +444,9 @@ export function useFileCrud({
     confirmDeleteFile,
     handleUploadToDir,
     handleUploadZip,
+    zipProgress,
+    closeZipProgress,
+    cancelZipUpload,
     confirmRenameFile,
     confirmMoveItem,
     openRowMenu,

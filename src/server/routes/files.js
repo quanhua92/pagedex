@@ -341,6 +341,8 @@ function serveFileResponse(c, full, contentType, { isDownload = false, extraHead
     }
     return c.json({ ok: true, uploaded });
   });
+  const extracting = new Set();
+
   function isSameSiteRequest(c) {
     const site = c.req.header('sec-fetch-site');
     return !(site && site !== 'same-origin' && site !== 'none') && c.req.header('origin') !== 'null';
@@ -375,8 +377,48 @@ function serveFileResponse(c, full, contentType, { isDownload = false, extraHead
       return c.json({ error: 'Expected multipart/form-data with a zip "file"' }, 400);
     }
     const dir = typeof body.dir === 'string' ? body.dir : '';
+    const buffer = Buffer.from(await file.arrayBuffer());
+    if (c.req.query('stream') === '1') {
+      const lockKey = dir.replace(/^\/+|\/+$/g, '');
+      if (extracting.has(lockKey)) return c.json({ error: 'An upload to this folder is already running' }, 409);
+      extracting.add(lockKey);
+      const enc = new TextEncoder();
+      let cancelled = false;
+      const stream = new ReadableStream({
+        async start(controller) {
+          const send = (o) => {
+            if (cancelled) throw new Error('client disconnected');
+            controller.enqueue(enc.encode(`${JSON.stringify(o)}\n`));
+          };
+          try {
+            const result = await extractZip(buffer, dir, send);
+            invalidateVaultCache();
+            syncIndex();
+            send({ type: 'done', ...result });
+          } catch (err) {
+            if (!cancelled) {
+              send({ type: 'error', error: err instanceof ZipError ? err.message : 'Extraction failed' });
+            }
+          } finally {
+            extracting.delete(lockKey);
+            if (cancelled) {
+              invalidateVaultCache();
+              syncIndex();
+            } else {
+              controller.close();
+            }
+          }
+        },
+        cancel() {
+          cancelled = true;
+        }
+      });
+      return new Response(stream, {
+        headers: { 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-store, no-transform', 'X-Accel-Buffering': 'no' }
+      });
+    }
     try {
-      const result = extractZip(Buffer.from(await file.arrayBuffer()), dir);
+      const result = await extractZip(buffer, dir);
       invalidateVaultCache();
       syncIndex();
       return c.json({ ok: true, ...result });

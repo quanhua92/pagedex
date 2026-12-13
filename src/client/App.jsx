@@ -22,6 +22,7 @@ import {
   DeleteConfirmModal,
   DiscardConfirmModal
 } from './components/modals/FileDialogs.jsx';
+import ZipProgressModal from './components/modals/ZipProgressModal.jsx';
 import GitCommitModal from './components/modals/GitCommitModal.jsx';
 import SettingsModal from './components/modals/SettingsModal.jsx';
 import LoginScreen from './components/modals/LoginScreen.jsx';
@@ -393,6 +394,9 @@ export default function App() {
     confirmDeleteFile,
     handleUploadToDir,
     handleUploadZip,
+    zipProgress,
+    closeZipProgress,
+    cancelZipUpload,
     confirmRenameFile,
     confirmMoveItem,
     openRowMenu,
@@ -1028,6 +1032,8 @@ export default function App() {
           e.target.value = '';
         }}
       />
+
+      <ZipProgressModal progress={zipProgress} onClose={closeZipProgress} onCancel={cancelZipUpload} />
 
       <FileContextMenu
         uploadZipRef={uploadZipRef}

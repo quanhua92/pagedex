@@ -201,7 +201,7 @@ function parentsOk(root, full) {
 }
 
 // Extract a zip buffer into targetDir. Overwrites same-name files, never deletes.
-export function extractZip(buffer, targetDir) {
+export async function extractZip(buffer, targetDir, onEvent) {
   const root = getVaultRoot();
   const target = String(targetDir || '').replace(/^\/+|\/+$/g, '');
   if (target && !shouldInclude(target)) throw new ZipError('Protected path', 403);
@@ -231,14 +231,19 @@ export function extractZip(buffer, targetDir) {
     throw new ZipError('Invalid zip file', 400);
   }
 
+  onEvent?.({ type: 'start', total: Object.keys(files).length });
   // Normalize names, then strip a single top-level folder that matches the target.
   const items = [];
   const skipped = [];
+  const skip = (p, reason) => {
+    skipped.push({ path: p, reason });
+    onEvent?.({ type: 'file', status: 'skipped', path: p, reason });
+  };
   for (const [rawName, data] of Object.entries(files)) {
     const name = rawName.replace(/\\/g, '/').replace(/^\/+/, '').normalize('NFC');
     const segs = name.split('/');
     if (segs.some((s) => s === '..' || s === '.' || s === '')) {
-      skipped.push({ path: rawName, reason: 'unsafe path' });
+      skip(rawName, 'unsafe path');
       continue;
     }
     items.push({ segs, data, rawName });
@@ -252,25 +257,26 @@ export function extractZip(buffer, targetDir) {
   const written = [];
   const seen = new Map();
   for (const { segs, data, rawName } of items) {
+    if (onEvent) await new Promise((r) => setImmediate(r));
     const rel = (target ? `${target}/` : '') + segs.join('/');
     if (!shouldInclude(rel)) {
-      skipped.push({ path: rawName, reason: 'protected' });
+      skip(rawName, 'protected');
       continue;
     }
     const full = resolveSafe(rel);
     if (!full || full === root) {
-      skipped.push({ path: rawName, reason: 'unsafe path' });
+      skip(rawName, 'unsafe path');
       continue;
     }
     const key = rel.toLowerCase();
     if (seen.has(key) && seen.get(key) !== rel) {
-      skipped.push({ path: rawName, reason: 'case collision' });
+      skip(rawName, 'case collision');
       continue;
     }
     seen.set(key, rel);
     try {
       if (!parentsOk(root, full)) {
-        skipped.push({ path: rawName, reason: 'parent is a file or link' });
+        skip(rawName, 'parent is a file or link');
         continue;
       }
       let st = null;
@@ -278,7 +284,7 @@ export function extractZip(buffer, targetDir) {
         st = fs.lstatSync(full);
       } catch {}
       if (st && (st.isDirectory() || st.isSymbolicLink())) {
-        skipped.push({ path: rawName, reason: 'destination is a folder or link' });
+        skip(rawName, 'destination is a folder or link');
         continue;
       }
       fs.mkdirSync(path.dirname(full), { recursive: true });
@@ -287,7 +293,7 @@ export function extractZip(buffer, targetDir) {
         .readdirSync(path.dirname(full))
         .some((n) => n.toLowerCase() === lowerName && n !== path.basename(full));
       if (clash) {
-        skipped.push({ path: rawName, reason: 'case collision with existing file' });
+        skip(rawName, 'case collision with existing file');
         continue;
       }
       const tmp = `${full}.pagedex-tmp-${randomBytes(6).toString('hex')}`;
@@ -301,8 +307,9 @@ export function extractZip(buffer, targetDir) {
         throw err;
       }
       written.push(rel);
+      onEvent?.({ type: 'file', status: 'written', path: rel });
     } catch {
-      skipped.push({ path: rawName, reason: 'write failed' });
+      skip(rawName, 'write failed');
     }
   }
   return { written, skipped };
