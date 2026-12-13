@@ -120,6 +120,23 @@ export function useFileCrud({
     }
   }
 
+  async function handleUploadZip(fileList) {
+    const file = Array.from(fileList || [])[0];
+    if (!file) return;
+    const form = new FormData();
+    form.append('dir', uploadDirRef.current || '');
+    form.append('file', file);
+    const res = await fetch('/api/v1/folder-zip/upload', { method: 'POST', body: form });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok) {
+      await fetchTree();
+      const skipped = data.skipped?.length || 0;
+      window.alert(`Extracted ${data.written?.length || 0} file(s)${skipped ? `, skipped ${skipped}` : ''}.`);
+    } else {
+      window.alert(data.error || 'Zip upload failed');
+    }
+  }
+
   async function performRenameOrMove(type, oldPath, cleanNew, onError) {
     const isDir = type === 'dir';
     const endpoint = isDir ? '/api/v1/dir/rename' : '/api/v1/file/rename';
@@ -318,6 +335,7 @@ export function useFileCrud({
     uploadDirRef,
     confirmDeleteFile,
     handleUploadToDir,
+    handleUploadZip,
     confirmRenameFile,
     confirmMoveItem,
     openRowMenu,

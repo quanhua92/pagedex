@@ -28,6 +28,7 @@ export default function FileContextMenu({
   openNewFolderDialog,
   uploadDirRef,
   uploadInputRef,
+  uploadZipRef,
   setRenameError,
   setRenameTarget,
   setMoveError,
@@ -98,6 +99,17 @@ export default function FileContextMenu({
                 <button
                   className="more-item"
                   onClick={() => {
+                    uploadDirRef.current = fileMenu.path;
+                    setFileMenu(null);
+                    uploadZipRef.current?.click();
+                  }}
+                >
+                  <MenuIcon icon={Upload} />
+                  <span>Upload zip here (extract)</span>
+                </button>
+                <button
+                  className="more-item"
+                  onClick={() => {
                     const target = fileMenu.path;
                     setFileMenu(null);
                     setRenameError('');
@@ -121,6 +133,15 @@ export default function FileContextMenu({
                 </button>
               </>
             )}
+            <a
+              className="more-item"
+              href={`/api/v1/folder-zip?path=${encodeURIComponent(fileMenu.path)}`}
+              download
+              onClick={() => setFileMenu(null)}
+            >
+              <MenuIcon icon={Download} />
+              <span>Download folder as zip</span>
+            </a>
             <button
               className="more-item"
               onClick={() => {

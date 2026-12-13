@@ -29,6 +29,7 @@ import {
 import { getActiveVault, isVaultReadOnly } from '../vault-manager.js';
 import { isVaultAuthEnabled } from '../auth.js';
 import { signRawToken } from '../raw-token.js';
+import { LIMITS as ZIP_LIMITS, ZipError, collectFolder, extractZip, streamZip, zipDisposition } from '../zip.js';
 
 const PACKAGE_ROOT = path.resolve(import.meta.dirname, '../../..');
 const SERVER_INFO = (() => {
@@ -339,5 +340,49 @@ function serveFileResponse(c, full, contentType, { isDownload = false, extraHead
       uploaded.push(result);
     }
     return c.json({ ok: true, uploaded });
+  });
+  function isSameSiteRequest(c) {
+    const site = c.req.header('sec-fetch-site');
+    return !(site && site !== 'same-origin' && site !== 'none') && c.req.header('origin') !== 'null';
+  }
+
+  app.get('/api/v1/folder-zip', (c) => {
+    if (!isSameSiteRequest(c)) return c.text('Forbidden', 403);
+    try {
+      const { entries, base } = collectFolder(c.req.query('path') || '');
+      return new Response(streamZip(entries), {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/zip',
+          'Content-Disposition': zipDisposition(base),
+          'Cache-Control': 'no-store',
+          'Referrer-Policy': 'no-referrer'
+        }
+      });
+    } catch (err) {
+      if (err instanceof ZipError) return c.text(err.message, err.status);
+      throw err;
+    }
+  });
+
+  app.post('/api/v1/folder-zip/upload', async (c) => {
+    if (!isSameSiteRequest(c)) return c.json({ error: 'Forbidden' }, 403);
+    const declared = Number(c.req.header('content-length') || 0);
+    if (declared > ZIP_LIMITS.maxBytes) return c.json({ error: 'Upload too large' }, 413);
+    const body = await c.req.parseBody().catch(() => null);
+    const file = body?.file;
+    if (!file || typeof file.arrayBuffer !== 'function') {
+      return c.json({ error: 'Expected multipart/form-data with a zip "file"' }, 400);
+    }
+    const dir = typeof body.dir === 'string' ? body.dir : '';
+    try {
+      const result = extractZip(Buffer.from(await file.arrayBuffer()), dir);
+      invalidateVaultCache();
+      syncIndex();
+      return c.json({ ok: true, ...result });
+    } catch (err) {
+      if (err instanceof ZipError) return c.json({ error: err.message }, err.status);
+      throw err;
+    }
   });
 }

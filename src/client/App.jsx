@@ -52,6 +52,7 @@ export default function App() {
     startResizeOutline
   } = useLayoutState();
   const loadDiffRef = useRef(null);
+  const uploadZipRef = useRef(null);
   const [splitMode, setSplitMode] = useState('single'); // 'single' | 'right' | 'down'
   const [activePaneId, setActivePaneId] = useState('primary'); // 'primary' | 'secondary'
   const [splitRatio, setSplitRatio] = useState(0.5);
@@ -391,6 +392,7 @@ export default function App() {
     uploadDirRef,
     confirmDeleteFile,
     handleUploadToDir,
+    handleUploadZip,
     confirmRenameFile,
     confirmMoveItem,
     openRowMenu,
@@ -1016,7 +1018,19 @@ export default function App() {
         }}
       />
 
+      <input
+        ref={uploadZipRef}
+        type="file"
+        accept=".zip,application/zip"
+        style={{ display: 'none' }}
+        onChange={(e) => {
+          handleUploadZip(e.target.files);
+          e.target.value = '';
+        }}
+      />
+
       <FileContextMenu
+        uploadZipRef={uploadZipRef}
         fileMenu={fileMenu}
         setFileMenu={setFileMenu}
         openNewNoteDialog={openNewNoteDialog}

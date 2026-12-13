@@ -26,6 +26,7 @@ pagedex/
 │   │   ├── fs-ops.js               # Note CRUD, rename, upload
 │   │   ├── git.js                  # Git status, diff, line/file discard, commit & push
 │   │   ├── vault.js                # Barrel re-export
+│   │   ├── zip.js                  # Folder zip download (GET /api/v1/folder-zip) and zip upload/extract (POST /api/v1/folder-zip/upload); shared shouldInclude()
 │   │   ├── search-index.js         # SQLite FTS5 trigram index (~/.cache/pagedex/<hash>.db)
 │   │   ├── mcp.js                  # Multi-era MCP server (@modelcontextprotocol/server + SSE)
 │   │   └── routes/
