@@ -16,7 +16,7 @@ export const DEFAULT_SETTINGS = {
   imageUploadDir: 'same',
   hiddenFolders: [],
   showHidden: false,
-  linkColor: ''
+  accentColor: ''
 };
 
 export function computeCollapsedDirs(treeNodes, autoCollapsed = [], expandDepth = 2) {
@@ -70,8 +70,14 @@ export function loadSettings() {
         : DEFAULT_SETTINGS.imageUploadDir,
       hiddenFolders: Array.isArray(p.hiddenFolders) ? p.hiddenFolders : [],
       showHidden: typeof p.showHidden === 'boolean' ? p.showHidden : false,
-      linkColor:
-        typeof p.linkColor === 'string' && /^#[0-9a-f]{6}$/i.test(p.linkColor) ? p.linkColor : ''
+      accentColor: (() => {
+        const valid = (v) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
+        if (Object.prototype.hasOwnProperty.call(p, 'accentColor')) {
+          return valid(p.accentColor) ? p.accentColor : '';
+        }
+        // Migrate the older link-only color setting to the unified accent color.
+        return valid(p.linkColor) ? p.linkColor : '';
+      })()
     };
   } catch {
     return DEFAULT_SETTINGS;

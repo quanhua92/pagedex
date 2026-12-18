@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import ColorPicker from '../ColorPicker.jsx';
 import { computeCollapsedDirs, DEFAULT_SETTINGS } from '../../lib/settings.js';
 
 function parseFolderList(raw) {
@@ -144,31 +145,27 @@ export default function SettingsModal({
                 </select>
               </div>
               <div className="field">
-                <label>Link color</label>
+                <label>Accent color</label>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <input
-                    type="color"
-                    aria-label="Link color"
-                    value={settings.linkColor || (settings.theme === 'light' ? '#6d28d9' : '#8b5cf6')}
-                    onChange={(e) => setSettings((s) => ({ ...s, linkColor: e.target.value }))}
-                    style={{ width: 44, height: 32, padding: 2, cursor: 'pointer' }}
+                  <ColorPicker
+                    label="Accent color"
+                    value={settings.accentColor}
+                    fallback={settings.theme === 'light' ? '#6d28d9' : '#8b5cf6'}
+                    onChange={(color) => setSettings((s) => ({ ...s, accentColor: color }))}
                   />
-                  <span style={{ color: 'var(--muted)', fontSize: '0.85em' }}>
-                    {settings.linkColor ? settings.linkColor : 'Using theme accent'}
-                  </span>
-                  {settings.linkColor && (
+                  {settings.accentColor && (
                     <button
                       type="button"
                       className="btn"
-                      onClick={() => setSettings((s) => ({ ...s, linkColor: '' }))}
+                      onClick={() => setSettings((s) => ({ ...s, accentColor: '' }))}
                     >
-                      Use accent
+                      Use default
                     </button>
                   )}
                 </div>
                 <div className="field-hint">
-                  Used for Markdown links, wikilinks, and notebook HTML links. Falls back to the theme accent color
-                  when not set.
+                  Controls links, sidebar selection, toolbar and panel highlights, floating buttons, and other accent
+                  colors across the UI.
                 </div>
               </div>
               <div className="field">

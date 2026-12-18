@@ -58,6 +58,21 @@ function updateTreeNode(nodes, targetPath, updater) {
   return changed ? next : nodes;
 }
 
+function buildAccentVars(hex, theme) {
+  if (typeof hex !== 'string' || !/^#[0-9a-f]{6}$/i.test(hex)) return {};
+  const r = parseInt(hex.slice(1, 3), 16);
+  const g = parseInt(hex.slice(3, 5), 16);
+  const b = parseInt(hex.slice(5, 7), 16);
+  const darken = (factor) =>
+    `rgb(${Math.round(r * (1 - factor))}, ${Math.round(g * (1 - factor))}, ${Math.round(b * (1 - factor))})`;
+  return {
+    '--accent': hex,
+    '--accent-hover': darken(0.15),
+    '--accent-soft': `rgba(${r}, ${g}, ${b}, ${theme === 'light' ? 0.1 : 0.16})`
+  };
+}
+
+
 export default function App() {
   const [tree, setTree] = useState([]);
   const [flatFiles, setFlatFiles] = useState([]);
@@ -271,7 +286,17 @@ export default function App() {
   const toggleOutlineRef = useRef(null);
 
   useEffect(() => {
-    document.documentElement.setAttribute('data-theme', settings.theme);
+    const root = document.documentElement;
+    root.setAttribute('data-theme', settings.theme);
+    const accentVars = buildAccentVars(settings.accentColor, settings.theme);
+    if (accentVars['--accent']) {
+      for (const [name, value] of Object.entries(accentVars)) root.style.setProperty(name, value);
+    } else {
+      root.style.removeProperty('--accent');
+      root.style.removeProperty('--accent-hover');
+      root.style.removeProperty('--accent-soft');
+    }
+    root.style.removeProperty('--link-color');
     localStorage.setItem('vault-settings', JSON.stringify(settings));
   }, [settings]);
 
@@ -810,7 +835,6 @@ export default function App() {
         style={{
           '--sidebar-w': `${sidebarWidth}px`,
           '--outline-w': `${outlineWidth}px`,
-          '--link-color': settings.linkColor || 'var(--accent)',
           '--panel-font-size': `${settings.panelFontSize}px`,
           '--icon-size': `${settings.toolbarIconSize}px`,
           '--icon-btn-size': `${Math.max(30, settings.toolbarIconSize + 14)}px`,
