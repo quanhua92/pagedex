@@ -109,7 +109,6 @@ export function syncIndex({ log = null } = {}) {
   const existingMap = new Map(existingRows.map((r) => [r.path, r]));
 
   const delFile = conn.prepare('DELETE FROM files WHERE path = ?');
-  const delFts = conn.prepare('DELETE FROM docs_fts WHERE path = ?');
   const upsertFile = conn.prepare(`
     INSERT INTO files (path, name, mtime_ms, size, is_text)
     VALUES (?, ?, ?, ?, ?)
@@ -120,21 +119,36 @@ export function syncIndex({ log = null } = {}) {
       is_text = excluded.is_text
   `);
   const insertFts = conn.prepare('INSERT INTO docs_fts (path, content) VALUES (?, ?)');
+  conn.exec('CREATE TEMP TABLE IF NOT EXISTS _pagedex_fts_delete (path TEXT PRIMARY KEY)');
+
+  const removedPaths = [];
+  const changedFiles = [];
+  for (const row of existingRows) {
+    if (!diskMap.has(row.path)) removedPaths.push(row.path);
+  }
+  for (const f of diskFiles) {
+    const prev = existingMap.get(f.path);
+    if (prev && prev.mtime_ms === f.mtimeMs && prev.size === f.size) continue;
+    changedFiles.push(f);
+  }
 
   conn.exec('BEGIN');
-  let changedFiles = 0;
-  let removedFiles = 0;
+  let changedCount = 0;
+  let removedCount = 0;
   try {
-    for (const row of existingRows) {
-      if (!diskMap.has(row.path)) {
-        delFile.run(row.path);
-        delFts.run(row.path);
-        removedFiles++;
-      }
+    if (removedPaths.length > 0 || changedFiles.length > 0) {
+      conn.exec('DELETE FROM temp._pagedex_fts_delete');
+      const markDelete = conn.prepare('INSERT OR IGNORE INTO temp._pagedex_fts_delete (path) VALUES (?)');
+      for (const p of removedPaths) markDelete.run(p);
+      for (const f of changedFiles) markDelete.run(f.path);
+      // One scan of the FTS table instead of one full scan per deleted path.
+      conn.exec('DELETE FROM docs_fts WHERE path IN (SELECT path FROM temp._pagedex_fts_delete)');
     }
-    for (const f of diskFiles) {
-      const prev = existingMap.get(f.path);
-      if (prev && prev.mtime_ms === f.mtimeMs && prev.size === f.size) continue;
+    for (const p of removedPaths) {
+      delFile.run(p);
+      removedCount++;
+    }
+    for (const f of changedFiles) {
       const textable = isTextIndexable(f.path, f.size);
       let content = '';
       if (textable) {
@@ -145,11 +159,10 @@ export function syncIndex({ log = null } = {}) {
         }
       }
       upsertFile.run(f.path, f.name, f.mtimeMs, f.size, textable ? 1 : 0);
-      delFts.run(f.path);
       if (textable) {
         insertFts.run(f.path, content);
       }
-      changedFiles++;
+      changedCount++;
     }
     conn.exec('COMMIT');
   } catch (err) {
@@ -158,7 +171,7 @@ export function syncIndex({ log = null } = {}) {
   }
   getSearchState().syncedOnce = true;
   log?.(
-    `search index: ${changedFiles} changed, ${removedFiles} removed (${Math.round(performance.now() - startedAt)}ms)`
+    `search index: ${changedCount} changed, ${removedCount} removed (${Math.round(performance.now() - startedAt)}ms)`
   );
   return { total: diskFiles.length };
 }
