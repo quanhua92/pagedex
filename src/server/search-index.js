@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { IGNORED, getVaultRoot, isImagePath, isProtectedPath, resolveSafe } from './vault.js';
+import { getVaultRoot, isIgnoredName, isImagePath, isProtectedPath, resolveSafe } from './vault.js';
 import { getActiveVault } from './vault-manager.js';
 
 const BINARY_EXT_RE = /\.(png|jpe?g|gif|webp|svg|ico|epub|pdf|zip|tar|gz|tgz|7z|rar|docx?|xlsx?|pptx?|odt|ods|odp|mp3|wav|m4a|mp4|mov|webm|mkv|avi|dmg|exe|bin|whl|sqlite|db)$/i;
@@ -64,7 +64,7 @@ function getDb() {
   return conn;
 }
 
-function walkDiskFiles(dir = getVaultRoot(), relBase = '', out = []) {
+function walkDiskFiles(dir = getVaultRoot(), relBase = '', out = [], log = null) {
   let entries;
   try {
     entries = fs.readdirSync(dir, { withFileTypes: true });
@@ -72,11 +72,11 @@ function walkDiskFiles(dir = getVaultRoot(), relBase = '', out = []) {
     return out;
   }
   for (const entry of entries) {
-    if (IGNORED.has(entry.name)) continue;
+    if (isIgnoredName(entry.name)) continue;
     const rel = relBase ? `${relBase}/${entry.name}` : entry.name;
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) {
-      walkDiskFiles(full, rel, out);
+      walkDiskFiles(full, rel, out, log);
     } else if (entry.isFile()) {
       try {
         const st = fs.statSync(full);
@@ -87,6 +87,7 @@ function walkDiskFiles(dir = getVaultRoot(), relBase = '', out = []) {
           size: st.size,
           full
         });
+        if (log && out.length % 2000 === 0) log(`search index: scanned ${out.length} files...`);
       } catch {
         // Ignore unreadable transient files
       }
@@ -95,9 +96,13 @@ function walkDiskFiles(dir = getVaultRoot(), relBase = '', out = []) {
   return out;
 }
 
-export function syncIndex() {
+export function syncIndex({ log = null } = {}) {
+  const startedAt = performance.now();
   const conn = getDb();
-  const diskFiles = walkDiskFiles();
+  log?.(`search index: database opened (${Math.round(performance.now() - startedAt)}ms)`);
+
+  const diskFiles = walkDiskFiles(getVaultRoot(), '', [], log);
+  log?.(`search index: found ${diskFiles.length} files on disk (${Math.round(performance.now() - startedAt)}ms)`);
   const diskMap = new Map(diskFiles.map((f) => [f.path, f]));
 
   const existingRows = conn.prepare('SELECT path, mtime_ms, size FROM files').all();
@@ -117,11 +122,14 @@ export function syncIndex() {
   const insertFts = conn.prepare('INSERT INTO docs_fts (path, content) VALUES (?, ?)');
 
   conn.exec('BEGIN');
+  let changedFiles = 0;
+  let removedFiles = 0;
   try {
     for (const row of existingRows) {
       if (!diskMap.has(row.path)) {
         delFile.run(row.path);
         delFts.run(row.path);
+        removedFiles++;
       }
     }
     for (const f of diskFiles) {
@@ -141,6 +149,7 @@ export function syncIndex() {
       if (textable) {
         insertFts.run(f.path, content);
       }
+      changedFiles++;
     }
     conn.exec('COMMIT');
   } catch (err) {
@@ -148,6 +157,9 @@ export function syncIndex() {
     throw err;
   }
   getSearchState().syncedOnce = true;
+  log?.(
+    `search index: ${changedFiles} changed, ${removedFiles} removed (${Math.round(performance.now() - startedAt)}ms)`
+  );
   return { total: diskFiles.length };
 }
 

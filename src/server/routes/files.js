@@ -8,9 +8,11 @@ import {
   deleteDir,
   deleteNote,
   editNote,
+  filterHiddenTree,
   getCachedVault,
   invalidateVaultCache,
   isProtectedPath,
+  listLazyDirectory,
   renameDir,
   renameNote,
   resolveSafe,
@@ -79,8 +81,10 @@ export function registerFileRoutes(app) {
     const rawLimit = Number(c.req.query('limit') || 10000);
     const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(rawLimit, 10000) : 10000;
     const sort = c.req.query('sort'); // 'mtime' | 'name' | undefined
+    const showHidden = c.req.query('showHidden') === '1' || c.req.query('showHidden') === 'true';
     const { tree, flatFiles, fileStats, sortedStats, backlinks } = getCachedVault();
-    const outTree = sort === 'mtime' ? sortTree(tree, 'mtime') : tree;
+    const displayTree = filterHiddenTree(tree, showHidden);
+    const outTree = sort === 'mtime' ? sortTree(displayTree, 'mtime') : displayTree;
     const outStats =
       sort === 'name'
         ? [...fileStats].sort((a, b) => a.path.localeCompare(b.path)).slice(0, limit)
@@ -93,6 +97,14 @@ export function registerFileRoutes(app) {
       truncated: sortedStats.length > limit,
       backlinks
     });
+  });
+
+  app.get('/api/v1/tree/children', (c) => {
+    const relPath = c.req.query('path') || '';
+    const showHidden = c.req.query('showHidden') === '1' || c.req.query('showHidden') === 'true';
+    const result = listLazyDirectory(relPath, { showHidden });
+    if (result.error) return c.json({ error: result.error }, result.status || 400);
+    return c.json(result);
   });
 
   app.get('/api/v1/files', (c) => {

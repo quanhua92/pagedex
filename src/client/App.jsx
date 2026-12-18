@@ -27,6 +27,37 @@ import GitCommitModal from './components/modals/GitCommitModal.jsx';
 import SettingsModal from './components/modals/SettingsModal.jsx';
 import LoginScreen from './components/modals/LoginScreen.jsx';
 
+function findTreeNode(nodes, targetPath) {
+  for (const node of nodes || []) {
+    if (node.path === targetPath) return node;
+    if (node.type === 'dir' && node.children?.length) {
+      const found = findTreeNode(node.children, targetPath);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
+function updateTreeNode(nodes, targetPath, updater) {
+  if (!Array.isArray(nodes)) return nodes;
+  let changed = false;
+  const next = nodes.map((node) => {
+    if (node.path === targetPath) {
+      changed = true;
+      return updater(node);
+    }
+    if (node.type === 'dir' && Array.isArray(node.children) && node.children.length > 0) {
+      const nextChildren = updateTreeNode(node.children, targetPath, updater);
+      if (nextChildren !== node.children) {
+        changed = true;
+        return { ...node, children: nextChildren };
+      }
+    }
+    return node;
+  });
+  return changed ? next : nodes;
+}
+
 export default function App() {
   const [tree, setTree] = useState([]);
   const [flatFiles, setFlatFiles] = useState([]);
@@ -337,7 +368,10 @@ export default function App() {
   }, [tree, hiddenSet]);
 
   async function fetchTree({ force = false } = {}) {
-    const treeUrl = force ? '/api/v1/tree?limit=10000&refresh=1' : '/api/v1/tree?limit=10000';
+    const showHidden = settings.showHidden === true ? '&showHidden=1' : '';
+    const treeUrl = force
+      ? `/api/v1/tree?limit=10000&refresh=1${showHidden}`
+      : `/api/v1/tree?limit=10000${showHidden}`;
     const [treeRes, changesRes] = await Promise.all([
       fetch(treeUrl),
       fetch('/api/v1/changes')
@@ -443,6 +477,15 @@ export default function App() {
   }, []);
 
   const canAccessVault = authState.checked && (!authState.required || authState.authenticated);
+  const lastShowHiddenRef = useRef(settings.showHidden === true);
+
+  useEffect(() => {
+    if (!canAccessVault) return;
+    const next = settings.showHidden === true;
+    if (next === lastShowHiddenRef.current) return;
+    lastShowHiddenRef.current = next;
+    fetchTree();
+  }, [canAccessVault, settings.showHidden]);
 
   useEffect(() => {
     if (!canAccessVault) return;
@@ -631,13 +674,45 @@ export default function App() {
     }
   }
 
-  function toggleDir(dirPath) {
+  async function toggleDir(dirPath) {
+    const node = findTreeNode(tree, dirPath);
+    const isLazyUnloaded = Boolean(node?.lazy && !node.childrenLoaded);
+    const currentlyCollapsed = collapsed.has(dirPath) || isLazyUnloaded;
+
+    if (!currentlyCollapsed) {
+      setCollapsed((prev) => {
+        const next = new Set(prev);
+        next.add(dirPath);
+        return next;
+      });
+      return;
+    }
+
     setCollapsed((prev) => {
       const next = new Set(prev);
-      if (next.has(dirPath)) next.delete(dirPath);
-      else next.add(dirPath);
+      next.delete(dirPath);
       return next;
     });
+
+    if (!isLazyUnloaded) return;
+    try {
+      const showHidden = settings.showHidden === true ? '&showHidden=1' : '';
+      const res = await fetch(
+        `/api/v1/tree/children?path=${encodeURIComponent(dirPath)}${showHidden}`
+      );
+      if (!res.ok) return;
+      const data = await res.json();
+      setTree((prev) =>
+        updateTreeNode(prev, dirPath, (n) => ({
+          ...n,
+          children: Array.isArray(data.children) ? data.children : [],
+          lazy: false,
+          childrenLoaded: true
+        }))
+      );
+    } catch {
+      // Ignore transient lazy-load errors; folder can be retried by clicking again.
+    }
   }
 
   const currentBacklinks = backlinks[activePath] || [];

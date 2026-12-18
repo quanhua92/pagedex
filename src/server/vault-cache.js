@@ -1,6 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { IGNORED, getVaultRoot, isImagePath, isProtectedPath, resolveSafe } from './paths.js';
+import {
+  IGNORED,
+  isHiddenName,
+  getVaultRoot,
+  isImagePath,
+  isProtectedPath,
+  resolveSafe
+} from './paths.js';
 import { getActiveVault } from './vault-manager.js';
 
 export function invalidateVaultCache() {
@@ -182,6 +189,28 @@ export function sortTree(nodes, sort = 'name') {
     .sort((a, b) => (b.mtimeMs || 0) - (a.mtimeMs || 0) || a.name.localeCompare(b.name));
 }
 
+export function filterHiddenTree(nodes, showHidden = false) {
+  if (showHidden) return nodes;
+  let changed = false;
+  const out = [];
+  for (const node of nodes || []) {
+    if (node.hidden || isHiddenName(node.name)) {
+      changed = true;
+      continue;
+    }
+    if (node.type === 'dir' && Array.isArray(node.children)) {
+      const nextChildren = filterHiddenTree(node.children, false);
+      if (nextChildren !== node.children) {
+        changed = true;
+        out.push({ ...node, children: nextChildren });
+        continue;
+      }
+    }
+    out.push(node);
+  }
+  return changed ? out : nodes;
+}
+
 export function scanVault(dir = getVaultRoot(), relBase = '') {
   const entries = fs.readdirSync(dir, { withFileTypes: true });
   const dirs = [];
@@ -191,10 +220,25 @@ export function scanVault(dir = getVaultRoot(), relBase = '') {
 
   for (const entry of entries) {
     if (IGNORED.has(entry.name)) continue;
+    const hidden = isHiddenName(entry.name);
     const rel = relBase ? `${relBase}/${entry.name}` : entry.name;
     const full = path.join(dir, entry.name);
 
     if (entry.isDirectory()) {
+      if (hidden) {
+        // Never recurse into dot folders during startup: expose an unloaded
+        // placeholder and list children only when expanded in the sidebar.
+        dirs.push({
+          type: 'dir',
+          name: entry.name,
+          path: rel,
+          mtimeMs: 0,
+          children: [],
+          lazy: true,
+          hidden: true
+        });
+        continue;
+      }
       const sub = scanVault(full, rel);
       const dirMtime = sub.tree.reduce((max, n) => Math.max(max, n.mtimeMs || 0), 0);
       dirs.push({ type: 'dir', name: entry.name, path: rel, mtimeMs: dirMtime, children: sub.tree });
@@ -207,7 +251,13 @@ export function scanVault(dir = getVaultRoot(), relBase = '') {
       } catch {
         mtimeMs = 0;
       }
-      files.push({ type: 'file', name: entry.name, path: rel, mtimeMs });
+      const node = { type: 'file', name: entry.name, path: rel, mtimeMs };
+      if (hidden) {
+        node.hidden = true;
+        files.push(node);
+        continue;
+      }
+      files.push(node);
       flatFiles.push(rel);
       fileStats.push({ path: rel, mtimeMs });
     }
@@ -216,6 +266,63 @@ export function scanVault(dir = getVaultRoot(), relBase = '') {
   dirs.sort((a, b) => a.name.localeCompare(b.name));
   files.sort((a, b) => a.name.localeCompare(b.name));
   return { tree: [...dirs, ...files], flatFiles, fileStats };
+}
+
+// List only one directory level (used by the sidebar when expanding lazy
+// hidden folders). Every child folder is returned as a lazy placeholder too.
+export function listLazyDirectory(relDir = '', { showHidden = false } = {}) {
+  const clean = String(relDir || '').replace(/^\/+|\/+$/g, '');
+  if (clean) {
+    const segments = clean.split('/');
+    if (segments.some((seg) => IGNORED.has(seg) || (!showHidden && isHiddenName(seg)))) {
+      return { error: 'Folder not found', status: 404 };
+    }
+  }
+  const fullDir = clean ? resolveSafe(clean) : getVaultRoot();
+  if (!fullDir) return { error: 'Invalid folder path', status: 400 };
+  let stat;
+  try {
+    stat = fs.statSync(fullDir);
+  } catch {
+    return { error: 'Folder not found', status: 404 };
+  }
+  if (!stat.isDirectory()) return { error: 'Not a folder', status: 400 };
+
+  const entities = fs.readdirSync(fullDir, { withFileTypes: true });
+  const dirs = [];
+  const files = [];
+  for (const entry of entities) {
+    if (IGNORED.has(entry.name)) continue;
+    const hidden = isHiddenName(entry.name);
+    if (hidden && !showHidden) continue;
+    const rel = clean ? `${clean}/${entry.name}` : entry.name;
+    const full = path.join(fullDir, entry.name);
+    if (entry.isDirectory()) {
+      const node = {
+        type: 'dir',
+        name: entry.name,
+        path: rel,
+        mtimeMs: 0,
+        children: [],
+        lazy: true
+      };
+      if (hidden) node.hidden = true;
+      dirs.push(node);
+    } else if (entry.isFile()) {
+      let mtimeMs = 0;
+      try {
+        mtimeMs = Math.round(fs.statSync(full).mtimeMs);
+      } catch {
+        mtimeMs = 0;
+      }
+      const node = { type: 'file', name: entry.name, path: rel, mtimeMs };
+      if (hidden) node.hidden = true;
+      files.push(node);
+    }
+  }
+  dirs.sort((a, b) => a.name.localeCompare(b.name));
+  files.sort((a, b) => a.name.localeCompare(b.name));
+  return { path: clean, children: [...dirs, ...files] };
 }
 
 export function buildLinkIndex(flatFiles) {
@@ -242,11 +349,17 @@ export function buildLinkIndex(flatFiles) {
   return { backlinks, mdFiles };
 }
 
-export function getCachedVault() {
+export function getCachedVault({ log = null } = {}) {
   const vault = getActiveVault();
-  if (vault?.vaultCache) return vault.vaultCache;
+  if (vault?.vaultCache) {
+    log?.('vault cache: already built, reusing');
+    return vault.vaultCache;
+  }
+  const startedAt = performance.now();
   const { tree, flatFiles, fileStats } = scanVault();
+  log?.(`vault cache: scanned ${flatFiles.length} files (${Math.round(performance.now() - startedAt)}ms)`);
   const { backlinks } = buildLinkIndex(flatFiles);
+  log?.(`vault cache: link index built (${Math.round(performance.now() - startedAt)}ms)`);
   const sortedStats = [...fileStats].sort((a, b) => b.mtimeMs - a.mtimeMs);
   const built = { tree, flatFiles, fileStats, sortedStats, backlinks };
   if (vault) vault.vaultCache = built;

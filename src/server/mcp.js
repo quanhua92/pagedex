@@ -7,6 +7,7 @@ import {
   deleteNote,
   discardGitChange,
   editNote,
+  filterHiddenTree,
   getCachedVault,
   getGitChanges,
   getGitDiff,
@@ -177,9 +178,10 @@ function createVaultMcpServer(config = getMcpConfig()) {
     },
     async ({ folder }) => {
       const { tree } = getCachedVault();
+      const visibleTree = filterHiddenTree(tree, false);
       const cleanFolder = (folder || '').trim().replace(/^\/+|\/+$/g, '');
 
-      let nodes = tree;
+      let nodes = visibleTree;
       if (cleanFolder) {
         for (const segment of cleanFolder.split('/')) {
           const dirNode = nodes.find((n) => n.type === 'dir' && n.name === segment);

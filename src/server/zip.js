@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { Zip, ZipPassThrough, unzipSync } from 'fflate';
-import { IGNORED, getVaultRoot, isProtectedPath, resolveSafe } from './paths.js';
+import { IGNORED, isIgnoredName, getVaultRoot, isProtectedPath, resolveSafe } from './paths.js';
 import { getActiveVault } from './vault-manager.js';
 
 const num = (v, d) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : d);
@@ -33,6 +33,7 @@ export function shouldInclude(rel) {
     const seg = raw.toLowerCase();
     if (!seg) continue;
     if (IGNORED_LOWER.has(seg) || SKIP_NAMES.has(seg)) return false;
+    if (isIgnoredName(raw)) return false;
     if (seg === '.env' || seg.startsWith('.env.')) return false;
   }
   const full = path.resolve(getVaultRoot(), clean).toLowerCase();

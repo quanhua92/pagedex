@@ -14,7 +14,8 @@ export const DEFAULT_SETTINGS = {
   autoCollapsed: ['apps', 'backups', '.ipynb_checkpoints'],
   autoExpandDepth: 2,
   imageUploadDir: 'same',
-  hiddenFolders: []
+  hiddenFolders: [],
+  showHidden: false
 };
 
 export function computeCollapsedDirs(treeNodes, autoCollapsed = [], expandDepth = 2) {
@@ -66,7 +67,8 @@ export function loadSettings() {
       imageUploadDir: ['same', 'assets', 'vault-assets'].includes(p.imageUploadDir)
         ? p.imageUploadDir
         : DEFAULT_SETTINGS.imageUploadDir,
-      hiddenFolders: Array.isArray(p.hiddenFolders) ? p.hiddenFolders : []
+      hiddenFolders: Array.isArray(p.hiddenFolders) ? p.hiddenFolders : [],
+      showHidden: typeof p.showHidden === 'boolean' ? p.showHidden : false
     };
   } catch {
     return DEFAULT_SETTINGS;

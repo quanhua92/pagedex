@@ -233,6 +233,8 @@ if (configFile) process.env.PAGEDEX_ROOT_CONFIG = configFile;
 if (readOnly) process.env.PAGEDEX_READ_ONLY = '1';
 if (!hasExplicitPort) process.env.PAGEDEX_PORT_FALLBACK = '1';
 
+console.log(`[startup +${Math.round(performance.now())}ms] CLI arguments parsed, loading server`);
+
 const { actualPort } = await import('../src/server/index.js');
 
 if (shouldOpen) {

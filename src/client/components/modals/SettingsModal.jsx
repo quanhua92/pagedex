@@ -270,6 +270,18 @@ export default function SettingsModal({
                   onBlur={() => setHiddenFoldersText(settings.hiddenFolders.join(', '))}
                 />
               </div>
+              <label className="toggle-row">
+                <span>Show hidden files &amp; folders (lazy load)</span>
+                <input
+                  type="checkbox"
+                  checked={settings.showHidden === true}
+                  onChange={(e) => setSettings((s) => ({ ...s, showHidden: e.target.checked }))}
+                />
+              </label>
+              <div className="field-hint">
+                Dot entries like <code>.agents</code> appear in the sidebar and load one level at a time when expanded.
+                Known tool folders (<code>.git</code>, <code>.cache</code>, <code>node_modules</code>) stay hidden, and hidden files are not added to search.
+              </div>
             </>
           )}
 

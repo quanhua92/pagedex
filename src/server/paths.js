@@ -9,7 +9,7 @@ export function getVaultRoot() {
   return getActiveVault()?.root || VAULT_ROOT;
 }
 
-export const IGNORED = new Set([
+const BASE_IGNORED = [
   '.git',
   '.gitignore',
   'node_modules',
@@ -17,17 +17,60 @@ export const IGNORED = new Set([
   'pnpm-lock.yaml',
   'pnpm-workspace.yaml',
   '.venv',
+  'venv',
   '__pycache__',
   '.obsidian',
   '.DS_Store',
   'dist',
+  '.cache',
+  '.local',
+  '.npm',
+  '.pnpm-store',
+  '.yarn',
+  '.cargo',
+  '.rustup',
+  '.gradle',
+  '.m2',
+  '.next',
+  '.nuxt',
+  '.turbo',
+  '.parcel-cache',
+  '.svelte-kit',
+  '.expo',
+  '.deno',
+  '.bun',
+  '.pytest_cache',
+  '.mypy_cache',
+  '.ruff_cache',
+  '.tox',
+  'coverage',
   '.vault-index.db',
   '.vault-index.db-wal',
   '.vault-index.db-shm',
   '.pagedex-index.db',
   '.pagedex-index.db-wal',
   '.pagedex-index.db-shm'
-]);
+];
+
+// Extra names can be ignored per machine, e.g. PAGEDEX_IGNORE=.agents,scratch
+const EXTRA_IGNORED = String(process.env.PAGEDEX_IGNORE || '')
+  .split(',')
+  .map((name) => name.trim())
+  .filter(Boolean);
+
+export const IGNORED = new Set([...BASE_IGNORED, ...EXTRA_IGNORED]);
+
+export function isHiddenName(name) {
+  return Boolean(name) && String(name).startsWith('.');
+}
+
+// Known tool directories in IGNORED are always skipped. Other dot entries are
+// skipped unless showHidden is requested (lazy tree listing).
+export function isIgnoredName(name, { showHidden = false } = {}) {
+  if (!name) return false;
+  if (IGNORED.has(name)) return true;
+  return !showHidden && isHiddenName(name);
+}
 
 export const IMAGE_MIME = {
   '.png': 'image/png',

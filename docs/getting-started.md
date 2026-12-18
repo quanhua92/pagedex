@@ -44,6 +44,14 @@ Override the cache location with:
 - `PAGEDEX_INDEX_DIR` — directory for `<hash>.db` files
 - `PAGEDEX_INDEX_PATH` — exact `.db` file path
 
+### Hidden and Ignored Files
+
+Dot entries (`.git`, `.agents`, `.cache`, `.secret.md`, …) are skipped by startup scans, the search index, backlinks, file watcher, and zip download/upload. Common tool directories (`node_modules`, `.venv`, `.cache`, `.local`, `dist`, …) are always skipped.
+
+Enable **Settings → Files & Search → Show hidden files & folders** to show other dot entries in the sidebar. Hidden folders are listed as lazy placeholders and children are fetched one level at a time only when you expand them.
+
+- `PAGEDEX_IGNORE=.agents,scratch` — skip additional names
+
 ## Web UI Highlights
 
 ![Desktop Preview](./images/desktop-preview.png)

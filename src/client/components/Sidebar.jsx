@@ -77,7 +77,7 @@ function TreeNode({ node, activePath, filter, collapsed, hiddenSet, onToggleDir,
     const hasMatch = (n) =>
       n.type === 'file' ? n.path.toLowerCase().includes(filter) : n.children.some(hasMatch);
     if (filter && !hasMatch(node)) return null;
-    const isCollapsed = !filter && collapsed.has(node.path);
+    const isCollapsed = !filter && (collapsed.has(node.path) || (node.lazy && !node.childrenLoaded));
 
     return (
       <div>

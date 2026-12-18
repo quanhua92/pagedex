@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { streamSSE } from 'hono/streaming';
-import { IGNORED, invalidateVaultCache, updateVaultCacheFile } from '../vault.js';
+import { isIgnoredName, invalidateVaultCache, updateVaultCacheFile } from '../vault.js';
 import { upsertFileInIndex } from '../search-index.js';
 import { getActiveVault, listVaults, vaultStorage } from '../vault-manager.js';
 
@@ -12,7 +12,7 @@ export function startVaultWatcher(vault = getActiveVault()) {
       vaultStorage.run(vault, () => {
         if (filename) {
           const parts = filename.split(path.sep);
-          if (parts.some((p) => IGNORED.has(p))) return;
+          if (parts.some((p) => isIgnoredName(p))) return;
           vault.lastChanged = parts.join('/');
           updateVaultCacheFile(vault.lastChanged);
           try {

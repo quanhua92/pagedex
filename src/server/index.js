@@ -27,19 +27,31 @@ const hasEnvPort = process.env.PORT !== undefined && process.env.PORT !== '';
 const PORT = hasEnvPort ? Number(process.env.PORT) : 4321;
 const ALLOW_PORT_FALLBACK = process.env.PAGEDEX_PORT_FALLBACK === '1' || !hasEnvPort;
 
+// performance.now() is relative to process start in Node, so these timings
+// include module loading and show how long each startup step really takes.
+function startupLog(message) {
+  console.log(`[startup +${Math.round(performance.now())}ms] ${message}`);
+}
+
 let serverStarted = false;
 const pendingWarmups = [];
 
 function runVaultWarmup(vault) {
+  const label = vault.id || 'default';
+  const log = (message) => startupLog(`${label}: ${message}`);
+  log('warmup started (search index + vault cache)');
   try {
     vaultStorage.run(vault, () => {
-      syncIndex();
-      getCachedVault();
+      const indexResult = syncIndex({ log });
+      log(`search index ready (${indexResult.total} files)`);
+      const cache = getCachedVault({ log });
+      log(`vault cache ready (${cache.flatFiles.length} files)`);
     });
   } catch (err) {
     console.warn(`search index init warning (${vault.id}):`, err.message);
   }
   startVaultWatcher(vault);
+  log('warmup finished, file watcher active');
 }
 
 function initVaultRuntime(vault) {
@@ -50,10 +62,12 @@ function initVaultRuntime(vault) {
   }
 }
 
+startupLog('initializing vault manager');
 initVaultManager({
   onVaultAdded: initVaultRuntime,
   onVaultRemoved: (vault) => closeVaultSearchIndex(vault)
 });
+startupLog(`vault manager ready (${listVaults().length} vault(s): ${listVaults().map((v) => v.id).join(', ')})`);
 
 const app = new Hono();
 
@@ -141,6 +155,7 @@ async function startServer() {
   }
 }
 
+startupLog(`starting HTTP server on ${HOST}:${PORT}`);
 export const actualPort = await startServer();
 
 serverStarted = true;

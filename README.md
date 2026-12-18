@@ -167,6 +167,8 @@ See **[docs/MCP.md](./docs/MCP.md)** for token auth headers and full tool schema
 
 The SQLite FTS5 trigram index is stored outside your target folder at `~/.cache/pagedex/<hash>.db` (override with `PAGEDEX_INDEX_DIR` or `PAGEDEX_INDEX_PATH`) so running `pagedex` never dirties `git status`.
 
+Hidden dot entries and common tool directories (`node_modules`, `.venv`, `.cache`, `.local`, …) are skipped by default. Turn on **Settings → Files & Search → Show hidden files & folders** to list dot entries in the sidebar; hidden folders load one level at a time on expand and are not added to the search index. Use `PAGEDEX_IGNORE=.agents,scratch` to skip additional names.
+
 ## Documentation
 
 - [Getting Started](./docs/getting-started.md) — CLI flags, UI features, wikilinks, Git sync, and mobile gestures
