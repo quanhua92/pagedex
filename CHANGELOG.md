@@ -2,6 +2,16 @@
 
 All notable changes to `pagedex` will be documented in this file.
 
+## [0.1.25] - 2026-12-18
+
+### Features
+
+- add custom accent color picker across the UI (fbd9d66)
+- make link color configurable in appearance settings (fbdf51a)
+- add lazy hidden-file tree loading and startup timing logs (e04964f)
+- stream zip upload progress with a progress and log dialog (a4aa74f)
+- download folder as zip and upload zip to extract (220b5c6)
+
 ## [0.1.24] - 2026-12-12
 
 ### Features
