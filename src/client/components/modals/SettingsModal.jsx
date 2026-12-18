@@ -144,6 +144,34 @@ export default function SettingsModal({
                 </select>
               </div>
               <div className="field">
+                <label>Link color</label>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <input
+                    type="color"
+                    aria-label="Link color"
+                    value={settings.linkColor || (settings.theme === 'light' ? '#6d28d9' : '#8b5cf6')}
+                    onChange={(e) => setSettings((s) => ({ ...s, linkColor: e.target.value }))}
+                    style={{ width: 44, height: 32, padding: 2, cursor: 'pointer' }}
+                  />
+                  <span style={{ color: 'var(--muted)', fontSize: '0.85em' }}>
+                    {settings.linkColor ? settings.linkColor : 'Using theme accent'}
+                  </span>
+                  {settings.linkColor && (
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={() => setSettings((s) => ({ ...s, linkColor: '' }))}
+                    >
+                      Use accent
+                    </button>
+                  )}
+                </div>
+                <div className="field-hint">
+                  Used for Markdown links, wikilinks, and notebook HTML links. Falls back to the theme accent color
+                  when not set.
+                </div>
+              </div>
+              <div className="field">
                 <label>Outline &amp; Backlinks panel</label>
                 <select
                   value={settings.outlinePosition}

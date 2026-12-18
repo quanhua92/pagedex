@@ -15,7 +15,8 @@ export const DEFAULT_SETTINGS = {
   autoExpandDepth: 2,
   imageUploadDir: 'same',
   hiddenFolders: [],
-  showHidden: false
+  showHidden: false,
+  linkColor: ''
 };
 
 export function computeCollapsedDirs(treeNodes, autoCollapsed = [], expandDepth = 2) {
@@ -68,7 +69,9 @@ export function loadSettings() {
         ? p.imageUploadDir
         : DEFAULT_SETTINGS.imageUploadDir,
       hiddenFolders: Array.isArray(p.hiddenFolders) ? p.hiddenFolders : [],
-      showHidden: typeof p.showHidden === 'boolean' ? p.showHidden : false
+      showHidden: typeof p.showHidden === 'boolean' ? p.showHidden : false,
+      linkColor:
+        typeof p.linkColor === 'string' && /^#[0-9a-f]{6}$/i.test(p.linkColor) ? p.linkColor : ''
     };
   } catch {
     return DEFAULT_SETTINGS;

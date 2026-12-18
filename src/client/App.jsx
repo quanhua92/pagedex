@@ -810,6 +810,7 @@ export default function App() {
         style={{
           '--sidebar-w': `${sidebarWidth}px`,
           '--outline-w': `${outlineWidth}px`,
+          '--link-color': settings.linkColor || 'var(--accent)',
           '--panel-font-size': `${settings.panelFontSize}px`,
           '--icon-size': `${settings.toolbarIconSize}px`,
           '--icon-btn-size': `${Math.max(30, settings.toolbarIconSize + 14)}px`,

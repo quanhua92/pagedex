@@ -402,7 +402,7 @@ html, body, #root {
 .doc h2 { font-size: 1.35em; }
 .doc h3 { font-size: 1.12em; }
 .doc p { margin: 0.8em 0; }
-.doc a, .wikilink { color: var(--accent); text-decoration: none; cursor: pointer; }
+.doc a, .wikilink { color: var(--link-color, var(--accent)); text-decoration: none; cursor: pointer; }
 .doc a:hover, .wikilink:hover { text-decoration: underline; }
 .wikilink.broken { color: var(--amber); border-bottom: 1px dashed var(--amber); }
 .doc code { font-family: var(--font-mono); font-size: 0.88em; background: var(--inline-code-bg); border: 1px solid var(--border); padding: 1px 5px; border-radius: 5px; overflow-wrap: anywhere; }
@@ -1349,7 +1349,7 @@ html, body, #root {
   color: var(--muted);
 }
 .nb-wrap .jknb-root .text_cell_render a {
-  color: var(--accent);
+  color: var(--link-color, var(--accent));
 }
 .nb-wrap .jknb-root .output_wrapper .output .output_area {
   margin-top: 6px;
