@@ -2,6 +2,12 @@
 
 All notable changes to `pagedex` will be documented in this file.
 
+## [0.1.26] - 2026-12-18
+
+### Other Changes
+
+- batch stale FTS deletions during index sync (11bd34a)
+
 ## [0.1.25] - 2026-12-18
 
 ### Features
