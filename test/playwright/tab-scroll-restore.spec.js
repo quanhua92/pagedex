@@ -3,7 +3,12 @@ import { mkdir } from 'node:fs/promises';
 import test from 'node:test';
 import { createPlaywrightVault } from './helpers/harness.js';
 
-const SHOT_DIR = '/private/var/folders/hd/20zqmjkj7cd0wm4rv2230bm00000gn/T/opencode/scroll-shots';
+// Optional: set PAGEDEX_SHOT_DIR to save screenshots while debugging. Off by default (CI).
+const SHOT_DIR = process.env.PAGEDEX_SHOT_DIR || '';
+
+async function shot(page, name) {
+  if (SHOT_DIR) await page.screenshot({ path: `${SHOT_DIR}/${name}.png` });
+}
 
 function longReadme() {
   const parts = ['# README', ''];
@@ -36,7 +41,7 @@ async function waitForTop(page, expected, label) {
 }
 
 test('Each tab remembers its scroll position across switches and closes', async () => {
-  await mkdir(SHOT_DIR, { recursive: true });
+  if (SHOT_DIR) await mkdir(SHOT_DIR, { recursive: true });
   const env = await createPlaywrightVault({
     'README.md': longReadme(),
     'other.md': '# Other\n\nShort note\n'
@@ -60,20 +65,20 @@ test('Each tab remembers its scroll position across switches and closes', async 
     await page.waitForTimeout(400);
     const expected = await getTop(page);
     assert.ok(expected > 200, `recorded scrollTop too small: ${expected}`);
-    await page.screenshot({ path: `${SHOT_DIR}/1-before-link.png` });
+    await shot(page, '1-before-link');
 
     const link = page.locator('.doc a', { hasText: 'other' });
     await link.click();
     await doc.getByRole('heading', { name: 'Other' }).waitFor();
     assert.equal(await tabs.count(), 2);
     await waitForTop(page, 0, 'new tab');
-    await page.screenshot({ path: `${SHOT_DIR}/2-new-tab.png` });
+    await shot(page, '2-new-tab');
 
     // Back to tab 0
     await tabs.nth(0).click();
     await doc.getByRole('heading', { name: 'README' }).waitFor();
     await waitForTop(page, expected, 'return to tab 0');
-    await page.screenshot({ path: `${SHOT_DIR}/3-after-return.png` });
+    await shot(page, '3-after-return');
 
     // Switch to tab 1 and back again
     await tabs.nth(1).click();
