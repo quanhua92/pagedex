@@ -48,6 +48,9 @@ export function usePaneState({
   const clearPendingHeading = () => setPendingHeading(null);
 
   const scrollRef = useRef(null);
+  const tabScrollRef = useRef(new Map()); // tab id -> scrollTop, so switching back keeps your place
+  const domTabIdRef = useRef(null); // tab whose note is actually in the scroll container right now
+  const restoreSeqRef = useRef(0); // newer loads cancel older scroll-restore loops
   const activePathRef = useRef(activePath);
   const activeTabIdRef = useRef(activeTab?.id || activeTabId);
   const tabsRef = useRef(tabs);
@@ -88,7 +91,35 @@ export function usePaneState({
     setViewModeState(next);
   }
 
-  async function openFile(relPath, preserveScroll = false, targetTabId = activeTab?.id || activeTabId) {
+  // Save under the tab that owns the DOM on screen, then forget it so a blank or
+  // still-loading tab can never overwrite a real position.
+  function saveTabScroll() {
+    const id = domTabIdRef.current;
+    if (id && scrollRef.current) tabScrollRef.current.set(id, scrollRef.current.scrollTop);
+    domTabIdRef.current = null;
+  }
+
+  // Wait for the note to render tall enough, then jump to the saved position.
+  // Stops if a newer load started or the user scrolled in the meantime.
+  function restoreTabScroll(top, seq, tries = 12, expected = null) {
+    requestAnimationFrame(() => {
+      if (seq !== restoreSeqRef.current) return;
+      const el = scrollRef.current;
+      if (!el) return;
+      if (expected !== null && Math.abs(el.scrollTop - expected) > 1) return;
+      el.scrollTop = top;
+      const now = el.scrollTop;
+      if (Math.abs(now - top) > 1 && tries > 0) restoreTabScroll(top, seq, tries - 1, now);
+    });
+  }
+
+  async function openFile(
+    relPath,
+    preserveScroll = false,
+    targetTabId = activeTab?.id || activeTabId,
+    restoreScroll = false
+  ) {
+    const restoreSeq = ++restoreSeqRef.current;
     if (relPath !== activePathRef.current) {
       await flushIfAutoSave();
     }
@@ -118,6 +149,7 @@ export function usePaneState({
         );
         return;
       }
+      domTabIdRef.current = targetTabId;
       setContent('');
       setDraftContent('');
       setDirty(false);
@@ -138,6 +170,7 @@ export function usePaneState({
         return;
       }
       const text = await res.text();
+      domTabIdRef.current = targetTabId;
       setContent(text);
       setDraftContent(text);
       setDirty(false);
@@ -157,8 +190,10 @@ export function usePaneState({
 
     if (!preserveScroll) {
       onOpenCleanup?.();
+      const saved = restoreScroll ? tabScrollRef.current.get(targetTabId) : undefined;
       requestAnimationFrame(() => {
         if (scrollRef.current) scrollRef.current.scrollTop = 0;
+        if (saved) restoreTabScroll(saved, restoreSeq);
       });
     } else {
       requestAnimationFrame(() => {
@@ -173,11 +208,12 @@ export function usePaneState({
     const queueHeading = () => setPendingHeading(heading ? { path: relPath, id: heading } : null);
     const existing = tabsRef.current.find((t) => t.path === relPath);
     if (existing) {
-      await switchTab(existing);
+      await switchTab(existing, { restore: !heading }); // a heading link wins over the saved position
       setViewMode(mode);
       queueHeading();
       return;
     }
+    saveTabScroll();
     await flushIfAutoSave();
     const id = `tab-${Date.now()}`;
     activePathRef.current = relPath;
@@ -224,6 +260,7 @@ export function usePaneState({
       return;
     }
     const next = tabs.filter((t) => t.id !== id);
+    tabScrollRef.current.delete(id);
     if (next.length === 0) {
       const fresh = { id: makeTabId(), path: null, title: 'New tab', preview: '' };
       setTabs([fresh]);
@@ -239,7 +276,7 @@ export function usePaneState({
       setDirty(false);
       const target = next[next.length - 1];
       setActiveTabId(target.id);
-      if (target.path) openFile(target.path, false, target.id);
+      if (target.path) openFile(target.path, false, target.id, true);
       else {
         setContent('');
         setDraftContent('');
@@ -261,6 +298,9 @@ export function usePaneState({
       }
     }
     setTabs([keep]);
+    for (const tabId of [...tabScrollRef.current.keys()]) {
+      if (tabId !== keep.id) tabScrollRef.current.delete(tabId);
+    }
     if (!isKeepingActive) {
       dirtyRef.current = false;
       setDirty(false);
@@ -268,7 +308,7 @@ export function usePaneState({
       activePathRef.current = keep.path || '';
       setActiveTabId(keep.id);
       if (keep.path) {
-        openFile(keep.path, false, keep.id);
+        openFile(keep.path, false, keep.id, true);
       } else {
         setContent('');
         setDraftContent('');
@@ -286,6 +326,7 @@ export function usePaneState({
       }
     }
     const fresh = { id: makeTabId(), path: null, title: 'New tab', preview: '' };
+    tabScrollRef.current.clear();
     setTabs([fresh]);
     activeTabIdRef.current = fresh.id;
     activePathRef.current = '';
@@ -297,7 +338,8 @@ export function usePaneState({
     if (persistNavigation) location.hash = '';
   }
 
-  async function switchTab(tab) {
+  async function switchTab(tab, { restore = true } = {}) {
+    saveTabScroll();
     if (tab.id !== activeTabIdRef.current) {
       await flushIfAutoSave();
     }
@@ -306,7 +348,7 @@ export function usePaneState({
     setActiveTabId(tab.id);
     onTabsOpenClose?.(true);
     if (tab.path) {
-      await openFile(tab.path, false, tab.id);
+      await openFile(tab.path, false, tab.id, restore);
     } else {
       setContent('');
       setDraftContent('');
