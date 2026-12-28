@@ -39,8 +39,6 @@ export default function NotePane({
   handleDocClick,
   pendingJumpQuery,
   onClearJumpQuery,
-  pendingHeading,
-  onClearHeading,
   outlinePosition,
   outlineDrawerOpen,
   sidebarCollapsed,
@@ -165,8 +163,8 @@ export default function NotePane({
         renderedHtml={pane.renderedHtml}
         pendingJumpQuery={pendingJumpQuery}
         onClearJumpQuery={onClearJumpQuery}
-        pendingHeading={pendingHeading}
-        onClearHeading={onClearHeading}
+        pendingHeading={pane.pendingHeading}
+        onClearHeading={pane.clearPendingHeading}
         readOnly={readOnly}
         onNavigateImage={handleNavigateImage}
         isActive={!isSplit || isActive}

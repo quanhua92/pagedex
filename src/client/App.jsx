@@ -254,7 +254,6 @@ export default function App() {
   const [vaultRootName, setVaultRootName] = useState('');
   const [vaultTick, setVaultTick] = useState(0);
   const [pendingJumpQuery, setPendingJumpQuery] = useState('');
-  const [pendingHeading, setPendingHeading] = useState(null); // { path, id }
   const [reloadTick, setReloadTick] = useState(0);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const {
@@ -689,9 +688,7 @@ export default function App() {
     const wiki = e.target.closest('a.wikilink');
     if (wiki) {
       e.preventDefault();
-      const id = wiki.dataset.heading || '';
-      if (id) setPendingHeading({ path: wiki.dataset.path, id });
-      openInNewTab(wiki.dataset.path);
+      openInNewTab(wiki.dataset.path, 'preview', wiki.dataset.heading || '');
       return;
     }
     const rel = e.target.closest('a.md-rel-link');
@@ -700,13 +697,15 @@ export default function App() {
       const href = rel.dataset.href || '';
       const id = hashOf(href);
       if (href.startsWith('#')) {
-        if (id) document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        if (id) {
+          const scope = e.currentTarget?.querySelector ? e.currentTarget : rel.closest('.doc') || document;
+          scope.querySelector(`[id="${CSS.escape(id)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
         return;
       }
       const target = resolveRelative(activePath, href);
       if (!flatFiles.includes(target)) return;
-      if (id) setPendingHeading({ path: target, id });
-      openInNewTab(target);
+      openInNewTab(target, 'preview', id);
     }
   }
 
@@ -940,8 +939,6 @@ export default function App() {
               handleDocClick={handleDocClick}
               pendingJumpQuery={pendingJumpQuery}
               onClearJumpQuery={() => setPendingJumpQuery('')}
-              pendingHeading={pendingHeading}
-              onClearHeading={() => setPendingHeading(null)}
               outlinePosition={outlinePosition}
               outlineDrawerOpen={outlineDrawerOpen}
               sidebarCollapsed={sidebarCollapsed}

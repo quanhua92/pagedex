@@ -44,6 +44,8 @@ export function usePaneState({
   const [saving, setSaving] = useState(false);
   const [viewMode, setViewModeState] = useState('preview'); // 'preview' | 'edit' | 'diff' | 'raw'
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const [pendingHeading, setPendingHeading] = useState(null); // { path, id } to scroll to after a link opens a note
+  const clearPendingHeading = () => setPendingHeading(null);
 
   const scrollRef = useRef(null);
   const activePathRef = useRef(activePath);
@@ -166,11 +168,14 @@ export function usePaneState({
     if (viewMode === 'diff') onDiffRequestedRef?.current?.(relPath);
   }
 
-  async function openInNewTab(relPath, mode = 'preview') {
+  async function openInNewTab(relPath, mode = 'preview', heading = '') {
+    // Set only after the note is loaded, so the viewer never scrolls the previous note's DOM.
+    const queueHeading = () => setPendingHeading(heading ? { path: relPath, id: heading } : null);
     const existing = tabsRef.current.find((t) => t.path === relPath);
     if (existing) {
       await switchTab(existing);
       setViewMode(mode);
+      queueHeading();
       return;
     }
     await flushIfAutoSave();
@@ -186,6 +191,7 @@ export function usePaneState({
     setActiveTabId(id);
     await openFile(relPath, false, id);
     setViewMode(mode);
+    queueHeading();
   }
 
   async function createNewTab() {
@@ -300,7 +306,7 @@ export function usePaneState({
     setActiveTabId(tab.id);
     onTabsOpenClose?.(true);
     if (tab.path) {
-      openFile(tab.path, false, tab.id);
+      await openFile(tab.path, false, tab.id);
     } else {
       setContent('');
       setDraftContent('');
@@ -413,6 +419,8 @@ export function usePaneState({
     lastSelfSaveRef,
     openFile,
     openInNewTab,
+    pendingHeading,
+    clearPendingHeading,
     createNewTab,
     resetPane,
     closeTab,

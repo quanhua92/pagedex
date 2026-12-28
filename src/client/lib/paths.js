@@ -74,7 +74,7 @@ export function isTextEditablePath(p) {
 export function headingSlug(text) {
   return String(text)
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/[^\p{L}\p{N}]+/gu, '-')
     .replace(/^-|-$/g, '');
 }
 

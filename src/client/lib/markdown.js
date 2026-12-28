@@ -139,7 +139,15 @@ export function renderMarkdownWithLinks(content, activePath, flatFiles) {
   renderer.heading = ({ tokens, depth }) => {
     const text = renderer.parser.parseInline(tokens);
     const plain = text.replace(/<[^>]+>/g, '');
-    const id = headingSlug(plain);
+    // Slug from decoded text so "Q&A" matches a link fragment "Q&A".
+    const id = headingSlug(
+      plain
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>')
+        .replace(/&quot;/g, '"')
+        .replace(/&#39;/g, "'")
+        .replace(/&amp;/g, '&')
+    );
     foundHeadings.push({ level: depth, text: plain, id });
     return `<h${depth} id="${id}">${text}</h${depth}>`;
   };

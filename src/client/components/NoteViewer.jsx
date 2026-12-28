@@ -195,12 +195,19 @@ export default function NoteViewer({
   }, [pendingJumpQuery, renderedHtml, viewMode, isMarkdown, onClearJumpQuery]);
 
   useEffect(() => {
-    if (!pendingHeading || pendingHeading.path !== activePath) return;
-    if (viewMode !== 'preview' || !isMarkdown || !docRef.current) return;
+    if (!pendingHeading) return;
+    if (pendingHeading.path !== activePath || !isMarkdown) {
+      onClearHeading?.();
+      return;
+    }
+    if (viewMode !== 'preview' || !docRef.current) return;
     const el = docRef.current.querySelector(`[id="${CSS.escape(pendingHeading.id)}"]`);
-    if (!el) return; // note may still be loading; retry on next render
-    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    onClearHeading?.();
+    onClearHeading?.(); // one-shot: the note is already loaded when this is set
+    if (!el) return;
+    // Two frames so the scroll-to-top reset from openFile runs first.
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => el.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+    );
   }, [pendingHeading, activePath, renderedHtml, viewMode, isMarkdown, onClearHeading]);
 
   const csvRows = useMemo(() => {
