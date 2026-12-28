@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { computeCollapsedDirs, loadSettings, resolveStartupPath } from './lib/settings.js';
-import { baseTitle, isMarkdownPath, isTextEditablePath, resolveRelative } from './lib/paths.js';
+import { baseTitle, isMarkdownPath, isTextEditablePath, hashOf, resolveRelative } from './lib/paths.js';
 import { useEdgeSwipe } from './lib/useEdgeSwipe.js';
 import { useGitOps } from './hooks/useGitOps.js';
 import { useLayoutState } from './hooks/useLayoutState.js';
@@ -254,6 +254,7 @@ export default function App() {
   const [vaultRootName, setVaultRootName] = useState('');
   const [vaultTick, setVaultTick] = useState(0);
   const [pendingJumpQuery, setPendingJumpQuery] = useState('');
+  const [pendingHeading, setPendingHeading] = useState(null); // { path, id }
   const [reloadTick, setReloadTick] = useState(0);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const {
@@ -688,14 +689,24 @@ export default function App() {
     const wiki = e.target.closest('a.wikilink');
     if (wiki) {
       e.preventDefault();
-      openFile(wiki.dataset.path);
+      const id = wiki.dataset.heading || '';
+      if (id) setPendingHeading({ path: wiki.dataset.path, id });
+      openInNewTab(wiki.dataset.path);
       return;
     }
     const rel = e.target.closest('a.md-rel-link');
     if (rel) {
       e.preventDefault();
-      const target = resolveRelative(activePath, rel.dataset.href);
-      if (flatFiles.includes(target)) openFile(target);
+      const href = rel.dataset.href || '';
+      const id = hashOf(href);
+      if (href.startsWith('#')) {
+        if (id) document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
+      const target = resolveRelative(activePath, href);
+      if (!flatFiles.includes(target)) return;
+      if (id) setPendingHeading({ path: target, id });
+      openInNewTab(target);
     }
   }
 
@@ -929,6 +940,8 @@ export default function App() {
               handleDocClick={handleDocClick}
               pendingJumpQuery={pendingJumpQuery}
               onClearJumpQuery={() => setPendingJumpQuery('')}
+              pendingHeading={pendingHeading}
+              onClearHeading={() => setPendingHeading(null)}
               outlinePosition={outlinePosition}
               outlineDrawerOpen={outlineDrawerOpen}
               sidebarCollapsed={sidebarCollapsed}
@@ -944,7 +957,7 @@ export default function App() {
               viewMode={viewMode}
               currentBacklinks={currentBacklinks}
               currentLinks={currentLinks}
-              openFile={openFile}
+              openInNewTab={openInNewTab}
               scrollRef={scrollRef}
               activePath={activePath}
               position={outlinePosition}

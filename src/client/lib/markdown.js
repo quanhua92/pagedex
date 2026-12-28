@@ -2,7 +2,7 @@ import { Marked } from 'marked';
 import katex from 'katex';
 import hljs from 'highlight.js/lib/common';
 import dockerfile from 'highlight.js/lib/languages/dockerfile';
-import { isImagePath, resolveRelative, resolveWikiTarget } from './paths.js';
+import { hashOf, headingSlug, isImagePath, resolveRelative, resolveWikiTarget } from './paths.js';
 
 hljs.registerLanguage('dockerfile', dockerfile);
 
@@ -119,7 +119,7 @@ export function renderMarkdownWithLinks(content, activePath, flatFiles) {
           return `<img src="/api/v1/file?path=${encodeURIComponent(target)}" alt="${escapeHtml(label)}" />`;
         }
         if (target) {
-          return `<a class="wikilink" data-path="${target.replace(/"/g, '&quot;')}">${label}</a>`;
+          return `<a class="wikilink" data-path="${target.replace(/"/g, '&quot;')}" data-heading="${hashOf(inner.split('|')[0])}">${label}</a>`;
         }
         return `<span class="wikilink broken" title="Note not created yet">${label}</span>`;
       });
@@ -128,7 +128,7 @@ export function renderMarkdownWithLinks(content, activePath, flatFiles) {
         const label = (alias || targetRaw).trim();
         const target = resolveWikiTarget(inner, flatFiles);
         if (target) {
-          return `<a class="wikilink" data-path="${target.replace(/"/g, '&quot;')}">${label}</a>`;
+          return `<a class="wikilink" data-path="${target.replace(/"/g, '&quot;')}" data-heading="${hashOf(inner.split('|')[0])}">${label}</a>`;
         }
         return `<span class="wikilink broken" title="Note not created yet">${label}</span>`;
       });
@@ -139,7 +139,7 @@ export function renderMarkdownWithLinks(content, activePath, flatFiles) {
   renderer.heading = ({ tokens, depth }) => {
     const text = renderer.parser.parseInline(tokens);
     const plain = text.replace(/<[^>]+>/g, '');
-    const id = plain.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    const id = headingSlug(plain);
     foundHeadings.push({ level: depth, text: plain, id });
     return `<h${depth} id="${id}">${text}</h${depth}>`;
   };

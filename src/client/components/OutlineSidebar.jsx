@@ -8,7 +8,7 @@ export default function OutlineSidebar({
   viewMode,
   currentBacklinks,
   currentLinks = [],
-  openFile,
+  openInNewTab,
   scrollRef,
   activePath,
   position = 'right',
@@ -158,7 +158,7 @@ export default function OutlineSidebar({
                 key={target}
                 className="backlink-item"
                 onClick={() => {
-                  openFile(target);
+                  openInNewTab(target);
                   onCloseMobile?.();
                 }}
               >
@@ -178,7 +178,7 @@ export default function OutlineSidebar({
                 key={src}
                 className="backlink-item"
                 onClick={() => {
-                  openFile(src);
+                  openInNewTab(src);
                   onCloseMobile?.();
                 }}
               >

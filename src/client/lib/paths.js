@@ -71,6 +71,25 @@ export function isTextEditablePath(p) {
   );
 }
 
+export function headingSlug(text) {
+  return String(text)
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+}
+
+export function hashOf(href) {
+  const i = href.indexOf('#');
+  if (i < 0) return '';
+  let frag = href.slice(i + 1);
+  try {
+    frag = decodeURIComponent(frag);
+  } catch {
+    // keep raw fragment
+  }
+  return headingSlug(frag);
+}
+
 export function resolveRelative(basePath, href) {
   const clean = href.split('#')[0];
   const dir = basePath.includes('/') ? basePath.split('/').slice(0, -1).join('/') : '';

@@ -61,6 +61,8 @@ export default function NoteViewer({
   renderedHtml,
   pendingJumpQuery = '',
   onClearJumpQuery,
+  pendingHeading = null,
+  onClearHeading,
   readOnly = false,
   onNavigateImage,
   isActive = true
@@ -191,6 +193,15 @@ export default function NoteViewer({
     }
     onClearJumpQuery?.();
   }, [pendingJumpQuery, renderedHtml, viewMode, isMarkdown, onClearJumpQuery]);
+
+  useEffect(() => {
+    if (!pendingHeading || pendingHeading.path !== activePath) return;
+    if (viewMode !== 'preview' || !isMarkdown || !docRef.current) return;
+    const el = docRef.current.querySelector(`[id="${CSS.escape(pendingHeading.id)}"]`);
+    if (!el) return; // note may still be loading; retry on next render
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    onClearHeading?.();
+  }, [pendingHeading, activePath, renderedHtml, viewMode, isMarkdown, onClearHeading]);
 
   const csvRows = useMemo(() => {
     if (!isCsv || viewMode !== 'preview' || !content) return [];
