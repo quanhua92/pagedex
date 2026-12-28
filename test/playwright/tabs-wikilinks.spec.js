@@ -12,25 +12,39 @@ test('Wikilinks navigate notes and desktop tabs switch and close cleanly to New 
   try {
     const { context, page, pageErrors } = await env.openAppPage();
 
-    // Open README.md and follow [[guides/setup]] wikilink
+    const tabs = page.locator('.desktop-tab');
+
+    // Open README.md and follow [[guides/setup]] wikilink -> opens in a NEW tab
     await page.getByRole('button', { name: 'README.md', exact: true }).click();
+    await page.locator('.doc').getByRole('heading', { name: 'Home' }).waitFor();
+    assert.equal(await tabs.count(), 1);
+    await page.locator('.doc a', { hasText: 'guides/setup' }).click();
+    await page.locator('.doc').getByRole('heading', { name: 'Setup Guide' }).waitFor();
+    assert.equal(await tabs.count(), 2);
+    assert.match((await tabs.nth(0).textContent()) || '', /README/);
+    assert.match((await tabs.nth(1).textContent()) || '', /setup/);
+
+    // Back on README, clicking the same wikilink switches to the existing tab (no duplicate)
+    await tabs.nth(0).click();
     await page.locator('.doc').getByRole('heading', { name: 'Home' }).waitFor();
     await page.locator('.doc a', { hasText: 'guides/setup' }).click();
     await page.locator('.doc').getByRole('heading', { name: 'Setup Guide' }).waitFor();
+    assert.equal(await tabs.count(), 2);
 
     // Open notes/extra.md in a new tab via row 3-dot menu
     await page.getByRole('button', { name: 'Actions for extra.md' }).click();
     await page.getByRole('button', { name: 'Open in new tab', exact: true }).click();
     await page.locator('.doc').getByRole('heading', { name: 'Extra Note' }).waitFor();
+    assert.equal(await tabs.count(), 3);
 
-    const tabs = page.locator('.desktop-tab');
-    assert.equal(await tabs.count(), 2);
-
-    // Switch back to first tab (setup)
-    await tabs.nth(0).click();
+    // Switch back to the setup tab
+    await tabs.nth(1).click();
     await page.locator('.doc').getByRole('heading', { name: 'Setup Guide' }).waitFor();
 
-    // Close second tab, then close last tab -> returns to New tab (does not auto-open README)
+    // Close the extra tab, then the rest -> returns to New tab (does not auto-open README)
+    await tabs.nth(2).locator('.desktop-tab-close').click();
+    assert.equal(await tabs.count(), 2);
+
     await tabs.nth(1).locator('.desktop-tab-close').click();
     assert.equal(await tabs.count(), 1);
 
