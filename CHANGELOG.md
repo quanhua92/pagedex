@@ -2,6 +2,16 @@
 
 All notable changes to `pagedex` will be documented in this file.
 
+## [0.1.28] - 2026-12-28
+
+### Features
+
+- remember scroll position per tab when switching back (b90d3fc)
+
+### Tests
+
+- make scroll-restore screenshots opt-in so CI does not write outside the repo (3cb9628)
+
 ## [0.1.27] - 2026-12-28
 
 ### Features
