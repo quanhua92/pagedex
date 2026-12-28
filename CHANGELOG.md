@@ -2,6 +2,20 @@
 
 All notable changes to `pagedex` will be documented in this file.
 
+## [0.1.27] - 2026-12-28
+
+### Features
+
+- open note links in new in-app tab and scroll to heading anchors (647035e)
+
+### Bug Fixes
+
+- make heading scroll reliable and heading ids match link fragments (f4f03d5)
+
+### Tests
+
+- expect wikilinks to open in a new tab and reuse existing tab (d5cb310)
+
 ## [0.1.26] - 2026-12-18
 
 ### Other Changes
