@@ -45,6 +45,7 @@ pagedex/
 │       │   ├── settings.js
 │       │   ├── paths.js            # File-type predicates (markdown, image, pdf, audio/video, html, csv)
 │       │   ├── csv.js              # Quoted CSV/TSV parser
+│       │   ├── scrollAnchor.js     # Block-anchored reading position for tab switches
 │       │   └── markdown.js
 │       ├── hooks/                  # usePaneState, useGitOps, useLayoutState, useQuickSwitcher, useFileCrud, useRawToken
 │       ├── components/             # MultiNoteViewer, NotePane, TopbarAndTabs, NoteViewer, ImageNavBar, RawEditor, Sidebar, OutlineSidebar, modals

@@ -162,6 +162,7 @@ export default function App() {
     tabsRef,
     openFile,
     openInNewTab,
+    suppressNextRestore,
     createNewTab,
     closeTab,
     closeOtherTabs,
@@ -1015,7 +1016,10 @@ export default function App() {
         loadMorePagedFiles={loadMorePagedFiles}
         switcherQuery={switcherQuery}
         setSwitcherQuery={setSwitcherQuery}
-        onJumpToMatch={(q) => setPendingJumpQuery(q)}
+        onJumpToMatch={(q) => {
+          suppressNextRestore();
+          setPendingJumpQuery(q);
+        }}
         commands={[
           ...(!readOnly
             ? [

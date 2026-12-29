@@ -13,6 +13,7 @@ import {
   isVideoPath
 } from '../lib/paths.js';
 import { highlightRawFile, renderMarkdownWithLinks } from '../lib/markdown.js';
+import { captureScrollAnchor, restoreScrollAnchor } from '../lib/scrollAnchor.js';
 
 let nextTabSeq = 1;
 const makeTabId = () => `tab-${++nextTabSeq}`;
@@ -48,9 +49,12 @@ export function usePaneState({
   const clearPendingHeading = () => setPendingHeading(null);
 
   const scrollRef = useRef(null);
-  const tabScrollRef = useRef(new Map()); // tab id -> scrollTop, so switching back keeps your place
+  const tabScrollRef = useRef(new Map()); // tab id -> { path, ...anchor }, so switching back keeps your place
   const domTabIdRef = useRef(null); // tab whose note is actually in the scroll container right now
+  const domPathRef = useRef(''); // file currently rendered in the scroll container
   const restoreSeqRef = useRef(0); // newer loads cancel older scroll-restore loops
+  const cancelRestoreRef = useRef(null); // stops the in-flight restore loop
+  const suppressRestoreRef = useRef(false); // a jump target outranks the saved position
   const activePathRef = useRef(activePath);
   const activeTabIdRef = useRef(activeTab?.id || activeTabId);
   const tabsRef = useRef(tabs);
@@ -91,26 +95,19 @@ export function usePaneState({
     setViewModeState(next);
   }
 
-  // Save under the tab that owns the DOM on screen, then forget it so a blank or
-  // still-loading tab can never overwrite a real position.
-  function saveTabScroll() {
-    const id = domTabIdRef.current;
-    if (id && scrollRef.current) tabScrollRef.current.set(id, scrollRef.current.scrollTop);
-    domTabIdRef.current = null;
+  // Called before the next search hit is scrolled to, so the remembered reading
+  // position does not pull the view back off the match.
+  function suppressNextRestore() {
+    suppressRestoreRef.current = true;
   }
 
-  // Wait for the note to render tall enough, then jump to the saved position.
-  // Stops if a newer load started or the user scrolled in the meantime.
-  function restoreTabScroll(top, seq, tries = 12, expected = null) {
-    requestAnimationFrame(() => {
-      if (seq !== restoreSeqRef.current) return;
-      const el = scrollRef.current;
-      if (!el) return;
-      if (expected !== null && Math.abs(el.scrollTop - expected) > 1) return;
-      el.scrollTop = top;
-      const now = el.scrollTop;
-      if (Math.abs(now - top) > 1 && tries > 0) restoreTabScroll(top, seq, tries - 1, now);
-    });
+  // Save under the tab that owns the DOM on screen, then forget it, so the next
+  // save cannot attribute a blank or still-loading view to that tab.
+  function saveTabScroll() {
+    const id = domTabIdRef.current;
+    const anchor = id ? captureScrollAnchor(scrollRef.current) : null;
+    if (anchor) tabScrollRef.current.set(id, { ...anchor, path: domPathRef.current });
+    domTabIdRef.current = null;
   }
 
   async function openFile(
@@ -120,6 +117,9 @@ export function usePaneState({
     restoreScroll = false
   ) {
     const restoreSeq = ++restoreSeqRef.current;
+    cancelRestoreRef.current?.();
+    const suppressRestore = suppressRestoreRef.current;
+    suppressRestoreRef.current = false;
     if (relPath !== activePathRef.current) {
       await flushIfAutoSave();
     }
@@ -150,6 +150,7 @@ export function usePaneState({
         return;
       }
       domTabIdRef.current = targetTabId;
+      domPathRef.current = relPath;
       setContent('');
       setDraftContent('');
       setDirty(false);
@@ -171,6 +172,7 @@ export function usePaneState({
       }
       const text = await res.text();
       domTabIdRef.current = targetTabId;
+      domPathRef.current = relPath;
       setContent(text);
       setDraftContent(text);
       setDirty(false);
@@ -190,14 +192,22 @@ export function usePaneState({
 
     if (!preserveScroll) {
       onOpenCleanup?.();
-      const saved = restoreScroll ? tabScrollRef.current.get(targetTabId) : undefined;
+      const saved = restoreScroll && !suppressRestore ? tabScrollRef.current.get(targetTabId) : null;
+      // Only reuse a position that belongs to the file being opened.
+      const anchor = saved && saved.path === relPath && saved.top > 0 ? saved : null;
       requestAnimationFrame(() => {
-        if (scrollRef.current) scrollRef.current.scrollTop = 0;
-        if (saved) restoreTabScroll(saved, restoreSeq);
+        // A newer open already owns the pane: leave its scrolling alone.
+        if (!scrollRef.current || restoreSeq !== restoreSeqRef.current) return;
+        scrollRef.current.scrollTop = 0;
+        if (!anchor) return;
+        cancelRestoreRef.current = restoreScrollAnchor(scrollRef.current, anchor, {
+          isStale: () => restoreSeq !== restoreSeqRef.current
+        });
       });
     } else {
       requestAnimationFrame(() => {
-        if (scrollRef.current) scrollRef.current.scrollTop = prevScroll;
+        if (!scrollRef.current || restoreSeq !== restoreSeqRef.current) return;
+        scrollRef.current.scrollTop = prevScroll;
       });
     }
     if (viewMode === 'diff') onDiffRequestedRef?.current?.(relPath);
@@ -215,7 +225,7 @@ export function usePaneState({
     }
     saveTabScroll();
     await flushIfAutoSave();
-    const id = `tab-${Date.now()}`;
+    const id = makeTabId();
     activePathRef.current = relPath;
     activeTabIdRef.current = id;
     setTabs((prev) => {
@@ -231,6 +241,7 @@ export function usePaneState({
   }
 
   async function createNewTab() {
+    saveTabScroll(); // the outgoing note is still on screen; keep its place
     await flushIfAutoSave();
     const id = makeTabId();
     setTabs((prev) => [...prev, { id, path: null, title: 'New tab', preview: '' }]);
@@ -242,6 +253,9 @@ export function usePaneState({
   }
 
   function resetPane() {
+    cancelRestoreRef.current?.();
+    domTabIdRef.current = null;
+    tabScrollRef.current.clear();
     const fresh = { id: makeTabId(), path: null, title: 'New tab', preview: '' };
     setTabs([fresh]);
     setActiveTabId(fresh.id);
@@ -262,6 +276,7 @@ export function usePaneState({
     const next = tabs.filter((t) => t.id !== id);
     tabScrollRef.current.delete(id);
     if (next.length === 0) {
+      domTabIdRef.current = null;
       const fresh = { id: makeTabId(), path: null, title: 'New tab', preview: '' };
       setTabs([fresh]);
       setActiveTabId(fresh.id);
@@ -276,6 +291,10 @@ export function usePaneState({
       setDirty(false);
       const target = next[next.length - 1];
       setActiveTabId(target.id);
+      // Keep the refs in step before opening, so the hashchange listener does not
+      // re-open the note in a second, non-restoring pass.
+      activeTabIdRef.current = target.id;
+      activePathRef.current = target.path || '';
       if (target.path) openFile(target.path, false, target.id, true);
       else {
         setContent('');
@@ -327,6 +346,7 @@ export function usePaneState({
     }
     const fresh = { id: makeTabId(), path: null, title: 'New tab', preview: '' };
     tabScrollRef.current.clear();
+    domTabIdRef.current = null;
     setTabs([fresh]);
     activeTabIdRef.current = fresh.id;
     activePathRef.current = '';
@@ -412,6 +432,9 @@ export function usePaneState({
     return () => clearInterval(timer);
   }, [autoSave, autoSaveInterval, readOnly, activePath, dirty]);
 
+  // A pane can be closed mid-restore (split view): drop the observers with it.
+  useEffect(() => () => cancelRestoreRef.current?.(), []);
+
   function discardDraft() {
     if (!dirtyRef.current || savingRef.current) return;
     setDraftContent(content);
@@ -461,6 +484,7 @@ export function usePaneState({
     lastSelfSaveRef,
     openFile,
     openInNewTab,
+    suppressNextRestore,
     pendingHeading,
     clearPendingHeading,
     createNewTab,
