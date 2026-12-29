@@ -2,6 +2,13 @@
 
 All notable changes to `pagedex` will be documented in this file.
 
+## [0.1.30] - 2026-12-29
+
+### Bug Fixes
+
+- **client:** keep the note visible with the sidebar collapsed on a narrow window (be282aa)
+- **client:** stop the note column collapsing at a narrow window (add9723)
+
 ## [0.1.29] - 2026-12-29
 
 ### Bug Fixes
