@@ -774,7 +774,11 @@ html, body, #root {
 }
 
 @media (max-width: 768px) {
-  .app { grid-template-columns: 1fr; }
+  /* The sidebar is a fixed overlay at this size, so it occupies no track. The
+     collapsed rule must be overridden too: its zero-width first track would
+     otherwise be where the note lands, squeezing it to nothing. */
+  .app,
+  .app.sidebar-collapsed { grid-template-columns: 1fr; }
   .workspace-body.outline-bottom .rightbar-body { grid-template-columns: 1fr; gap: 10px; padding: 10px 14px calc(74px + env(safe-area-inset-bottom, 0px)); }
   .menu-btn { display: inline-flex; align-items: center; justify-content: center; width: max(34px, var(--icon-btn-size, 34px)); height: max(34px, var(--icon-btn-size, 34px)); padding: 0; }
   .menu-btn.active { color: var(--muted); background: transparent; }

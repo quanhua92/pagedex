@@ -63,3 +63,36 @@ test('The note column stays readable at every window width', async () => {
     await env.cleanup();
   }
 });
+
+test('The note column survives a resize with both side panels closed', async () => {
+  const env = await createPlaywrightVault({ 'README.md': NOTE });
+
+  try {
+    const { context, page, pageErrors } = await env.openAppPage();
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.evaluate(() => {
+      localStorage.setItem('vault-settings', JSON.stringify({ outlinePosition: 'hidden' }));
+    });
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.getByRole('button', { name: 'README.md', exact: true }).click();
+    await page.locator('.doc').getByRole('heading', { name: 'Component notes' }).waitFor();
+
+    // Collapse the sidebar too, so neither panel is on screen.
+    await page.keyboard.press('Control+\\');
+    await page.waitForTimeout(250);
+    assert.ok(
+      await page.evaluate(() => document.querySelector('.app')?.classList.contains('sidebar-collapsed')),
+      'the sidebar did not collapse'
+    );
+
+    // Below 768px the sidebar becomes a fixed overlay and takes no grid track.
+    // The collapsed rule used to keep a zero-width first track, and the note
+    // was placed in it.
+    await sweep(page, 'sidebar collapsed and outline hidden');
+
+    assert.equal(pageErrors.length, 0);
+    await context.close();
+  } finally {
+    await env.cleanup();
+  }
+});
