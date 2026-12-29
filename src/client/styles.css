@@ -43,7 +43,10 @@ html, body, #root {
   overscroll-behavior-x: none; overflow-x: hidden;
 }
 
-.app { display: grid; grid-template-columns: var(--sidebar-w, 270px) 1fr; height: 100vh; }
+/* The panels give way before the note does: a fixed track plus a fixed outline
+   width can otherwise add up to more than the window and squeeze the note to a
+   single character per line. */
+.app { display: grid; grid-template-columns: min(var(--sidebar-w, 270px), 34vw) 1fr; height: 100vh; }
 .app.sidebar-collapsed { grid-template-columns: 0 1fr; }
 .app.sidebar-collapsed .sidebar { overflow: hidden; border-right: 0; }
 .sidebar, .rightbar { position: relative; background: var(--bg-alt); border-right: 1px solid var(--border); display: flex; flex-direction: column; min-height: 0; }
@@ -89,7 +92,7 @@ html, body, #root {
   .multi-note-viewer, .pane-slot { overflow: visible !important; height: auto !important; }
   .split-resizer { display: none !important; }
 }
-.rightbar { border-right: 0; border-left: 1px solid var(--border); padding: 0; width: var(--outline-w, 240px); flex-shrink: 0; overflow: hidden; }
+.rightbar { border-right: 0; border-left: 1px solid var(--border); padding: 0; width: min(var(--outline-w, 240px), 28vw); flex-shrink: 0; overflow: hidden; }
 .workspace-body.outline-bottom .rightbar {
   flex: 3 1 0%; width: 100%; max-height: none; min-height: 0;
   border-left: 0; border-top: 1px solid var(--border);

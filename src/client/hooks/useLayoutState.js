@@ -94,12 +94,17 @@ export function useLayoutState() {
     });
   }
 
+  // Cap the drag the way the stylesheet caps the rendered width, so a panel
+  // cannot be dragged past the point where it would start eating the note.
+  const viewportCap = (max, share) =>
+    Math.max(200, Math.min(max, Math.round((window.innerWidth || max) * share)));
+
   function startResizeSidebar(e) {
-    startPanelResize(e, sidebarWidth, 200, 480, 1, 'pagedex-sidebar-width', setSidebarWidth);
+    startPanelResize(e, sidebarWidth, 200, viewportCap(480, 0.34), 1, 'pagedex-sidebar-width', setSidebarWidth);
   }
 
   function startResizeOutline(e) {
-    startPanelResize(e, outlineWidth, 200, 440, -1, 'pagedex-outline-width', setOutlineWidth);
+    startPanelResize(e, outlineWidth, 200, viewportCap(440, 0.28), -1, 'pagedex-outline-width', setOutlineWidth);
   }
 
   return {
