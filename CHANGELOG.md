@@ -2,6 +2,13 @@
 
 All notable changes to `pagedex` will be documented in this file.
 
+## [0.1.29] - 2026-12-29
+
+### Bug Fixes
+
+- **client:** land Quick Switcher content hits on the match (84f430c)
+- **client:** anchor tab scroll restore to a block instead of a pixel offset (be01b59)
+
 ## [0.1.28] - 2026-12-28
 
 ### Features
