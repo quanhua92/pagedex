@@ -254,7 +254,7 @@ export default function App() {
   const [vaultsInfo, setVaultsInfo] = useState({ activeVault: 'default', vaults: [] });
   const [vaultRootName, setVaultRootName] = useState('');
   const [vaultTick, setVaultTick] = useState(0);
-  const [pendingJumpQuery, setPendingJumpQuery] = useState('');
+  const [pendingJumpQuery, setPendingJumpQuery] = useState(null); // { query, path } of a search hit
   const [reloadTick, setReloadTick] = useState(0);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const {
@@ -939,7 +939,7 @@ export default function App() {
               showToast={showToast}
               handleDocClick={handleDocClick}
               pendingJumpQuery={pendingJumpQuery}
-              onClearJumpQuery={() => setPendingJumpQuery('')}
+              onClearJumpQuery={() => setPendingJumpQuery(null)}
               outlinePosition={outlinePosition}
               outlineDrawerOpen={outlineDrawerOpen}
               sidebarCollapsed={sidebarCollapsed}
@@ -1016,9 +1016,9 @@ export default function App() {
         loadMorePagedFiles={loadMorePagedFiles}
         switcherQuery={switcherQuery}
         setSwitcherQuery={setSwitcherQuery}
-        onJumpToMatch={(q) => {
+        onJumpToMatch={(q, path) => {
           suppressNextRestore();
-          setPendingJumpQuery(q);
+          setPendingJumpQuery({ query: q, path: path || '' });
         }}
         commands={[
           ...(!readOnly

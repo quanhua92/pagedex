@@ -198,7 +198,9 @@ export function usePaneState({
       requestAnimationFrame(() => {
         // A newer open already owns the pane: leave its scrolling alone.
         if (!scrollRef.current || restoreSeq !== restoreSeqRef.current) return;
-        scrollRef.current.scrollTop = 0;
+        // A jump to a search hit positions the view itself; resetting here would
+        // cancel its smooth scroll.
+        if (!suppressRestore) scrollRef.current.scrollTop = 0;
         if (!anchor) return;
         cancelRestoreRef.current = restoreScrollAnchor(scrollRef.current, anchor, {
           isStale: () => restoreSeq !== restoreSeqRef.current

@@ -126,7 +126,7 @@ export default function QuickSwitcherModal({
                       onClick={() => {
                         setSwitcherOpen(false);
                         if (item.snippet && switcherQuery.trim()) {
-                          onJumpToMatch?.(switcherQuery.trim());
+                          onJumpToMatch?.(switcherQuery.trim(), item.path);
                         }
                         if (item.tab && switchTab) switchTab(item.tab);
                         else (openInNewTab || openFile)(item.path);
@@ -176,7 +176,7 @@ export default function QuickSwitcherModal({
                   setSwitcherOpen(false);
                   const selected = switcherItems[switcherIdx];
                   if (selected.snippet && switcherQuery.trim()) {
-                    onJumpToMatch?.(switcherQuery.trim());
+                    onJumpToMatch?.(switcherQuery.trim(), selected.path);
                   }
                   if (selected.tab && switchTab) switchTab(selected.tab);
                   else (openInNewTab || openFile)(selected.path);

@@ -59,7 +59,7 @@ export default function NoteViewer({
   highlightedRawHtml,
   handleDocClick,
   renderedHtml,
-  pendingJumpQuery = '',
+  pendingJumpQuery = null, // { query, path } of a search hit to scroll to
   onClearJumpQuery,
   pendingHeading = null,
   onClearHeading,
@@ -154,7 +154,11 @@ export default function NoteViewer({
 
   useEffect(() => {
     if (!pendingJumpQuery || viewMode !== 'preview' || !isMarkdown || !docRef.current) return;
-    const q = pendingJumpQuery.trim().toLowerCase();
+    // The hit belongs to one note, so wait for that note rather than searching
+    // whatever is on screen: the pane renders the new path with the previous
+    // note's content for a render or two first.
+    if (pendingJumpQuery.path && pendingJumpQuery.path !== activePath) return;
+    const q = (pendingJumpQuery.query || '').trim().toLowerCase();
     if (!q) {
       onClearJumpQuery?.();
       return;
@@ -191,8 +195,12 @@ export default function NoteViewer({
       onClearJumpQuery?.();
       return () => clearTimeout(timer);
     }
-    onClearJumpQuery?.();
-  }, [pendingJumpQuery, renderedHtml, viewMode, isMarkdown, onClearJumpQuery]);
+    // Not found yet: the target note's HTML may still be a render away, so keep
+    // the query for the next commit, and give up after a moment so a word that is
+    // simply not in the note cannot leak into a later open.
+    const giveUp = setTimeout(() => onClearJumpQuery?.(), 3000);
+    return () => clearTimeout(giveUp);
+  }, [pendingJumpQuery, activePath, renderedHtml, viewMode, isMarkdown, onClearJumpQuery]);
 
   useEffect(() => {
     if (!pendingHeading) return;

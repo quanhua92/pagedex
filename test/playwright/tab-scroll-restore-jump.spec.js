@@ -107,12 +107,14 @@ test('Opening a blank new tab keeps the position of the tab you left', async () 
   }
 });
 
-// Skipped: the jump itself never lands when the hit is in a background tab, and
-// that is a separate, pre-existing bug — this spec fails identically with the
-// scroll-restore code reverted. Kept as the reproduction for that fix.
-test('A Quick Switcher content-search hit wins over the remembered position', {
-  skip: 'pre-existing: jump-to-match does not fire for a hit in a background tab'
-}, async () => {
+// Two things used to swallow this jump, both fixed:
+//   * NoteViewer's jump effect ran on the intermediate render where the tab
+//     already points at the target note but `content` is still '' — an empty
+//     .doc, no match, so it cleared the query before the note rendered. The
+//     query now carries its path and waits for that note;
+//   * openFile's requestAnimationFrame then reset scrollTop to 0, cancelling the
+//     smooth scrollIntoView to the mark. It now stands down for a jump.
+test('A Quick Switcher content-search hit wins over the remembered position', async () => {
   const env = await createPlaywrightVault({
     'README.md': longReadme({ unique: 'zarquon' }),
     'other.md': '# Other\n\nShort note\n'
