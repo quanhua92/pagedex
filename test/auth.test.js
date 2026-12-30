@@ -108,7 +108,15 @@ test('auth-token-file locks REST endpoints, supports cookie login, key rotation,
   const setCookie = goodLogin.headers.get('set-cookie') || '';
   assert.match(setCookie, /pagedex_auth=/);
   assert.match(setCookie, /HttpOnly/i);
+  assert.match(setCookie, /Max-Age=604800/i);
   const cookieHeader = setCookie.split(';')[0];
+
+  // 4b. Tampering with the signed expiry in pagedex_auth fails verification
+  const rawVal = decodeURIComponent(cookieHeader.slice('pagedex_auth='.length));
+  const [nonce, , sig] = rawVal.split('.');
+  const tamperedCookie = `pagedex_auth=${encodeURIComponent(`${nonce}.zzzzzz.${sig}`)}`;
+  const tamperedRes = await fetch(`${BASE}/api/v1/tree`, { headers: { Cookie: tamperedCookie } });
+  assert.equal(tamperedRes.status, 401);
 
   // 5. Cookie grants access to REST endpoints
   const treeRes = await fetch(`${BASE}/api/v1/tree`, { headers: { Cookie: cookieHeader } });
@@ -233,4 +241,130 @@ test('auth-token-file locks REST endpoints, supports cookie login, key rotation,
   assert.ok(Number(lockedRes.headers.get('retry-after')) >= 1);
   const lockedJson = await lockedRes.json();
   assert.match(lockedJson.error, /Too many failed attempts/);
+});
+
+test('MCP falls back to auth-token-file when no dedicated MCP token is configured, and login cookies expire server-side', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pagedex-auth-fallback-'));
+  fs.writeFileSync(path.join(dir, 'README.md'), '# Fallback Vault\n', 'utf8');
+  const tokFile = path.join(dir, '.auth-tokens');
+  fs.writeFileSync(tokFile, 'shared-secret\n', 'utf8');
+
+  const proc = spawn(
+    process.execPath,
+    ['bin/pagedex.js', dir, '--port', '0', '--host', '127.0.0.1', '--auth-token-file', tokFile],
+    {
+      cwd: path.resolve(import.meta.dirname, '..'),
+      env: { ...process.env, PAGEDEX_SESSION_TTL_MS: '1000' },
+      stdio: ['ignore', 'pipe', 'pipe']
+    }
+  );
+
+  try {
+    const port = await waitForListeningPort(proc);
+    const url = `http://127.0.0.1:${port}`;
+
+    // MCP rejects unauthenticated request
+    const unauthMcp = await fetch(`${url}/mcp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' })
+    });
+    assert.equal(unauthMcp.status, 401);
+
+    // MCP rejects wrong token
+    const badMcp = await fetch(`${url}/mcp`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json, text/event-stream',
+        Authorization: 'Bearer wrong'
+      },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list' })
+    });
+    assert.equal(badMcp.status, 401);
+
+    // MCP accepts auth token fallback
+    const okMcp = await fetch(`${url}/mcp`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json, text/event-stream',
+        Authorization: 'Bearer shared-secret'
+      },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'tools/list' })
+    });
+    assert.equal(okMcp.status, 200);
+
+    // Login cookie works immediately, then expires server-side after PAGEDEX_SESSION_TTL_MS
+    const loginRes = await fetch(`${url}/api/v1/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: 'shared-secret' })
+    });
+    assert.equal(loginRes.status, 200);
+    const cookie = (loginRes.headers.get('set-cookie') || '').split(';')[0];
+    const okTree = await fetch(`${url}/api/v1/tree`, { headers: { Cookie: cookie } });
+    assert.equal(okTree.status, 200);
+
+    await new Promise((r) => setTimeout(r, 2200));
+    const expiredTree = await fetch(`${url}/api/v1/tree`, { headers: { Cookie: cookie } });
+    assert.equal(expiredTree.status, 401);
+  } finally {
+    if (!proc.killed) proc.kill('SIGTERM');
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('Login cookie auto-refreshes via sliding window once past half its TTL', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pagedex-auth-slide-'));
+  fs.writeFileSync(path.join(dir, 'README.md'), '# Slide Vault\n', 'utf8');
+  const tokFile = path.join(dir, '.auth-tokens');
+  fs.writeFileSync(tokFile, 'slide-secret\n', 'utf8');
+
+  const proc = spawn(
+    process.execPath,
+    ['bin/pagedex.js', dir, '--port', '0', '--host', '127.0.0.1', '--auth-token-file', tokFile],
+    {
+      cwd: path.resolve(import.meta.dirname, '..'),
+      env: { ...process.env, PAGEDEX_SESSION_TTL_MS: '4000' },
+      stdio: ['ignore', 'pipe', 'pipe']
+    }
+  );
+
+  try {
+    const port = await waitForListeningPort(proc);
+    const url = `http://127.0.0.1:${port}`;
+
+    const loginRes = await fetch(`${url}/api/v1/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: 'slide-secret' })
+    });
+    assert.equal(loginRes.status, 200);
+    const firstCookie = (loginRes.headers.get('set-cookie') || '').split(';')[0];
+
+    // Immediately after login (>50% TTL left): should NOT emit a refresh Set-Cookie
+    const earlyRes = await fetch(`${url}/api/v1/tree`, { headers: { Cookie: firstCookie } });
+    assert.equal(earlyRes.status, 200);
+    assert.equal(earlyRes.headers.get('set-cookie'), null);
+
+    // Wait past half of 4000ms (3.0s, accounting for 1s ceiling rounding): triggers sliding refresh
+    await new Promise((r) => setTimeout(r, 3000));
+    const midRes = await fetch(`${url}/api/v1/tree`, { headers: { Cookie: firstCookie } });
+    assert.equal(midRes.status, 200);
+    const refreshedHeader = midRes.headers.get('set-cookie') || '';
+    assert.match(refreshedHeader, /pagedex_auth=/);
+    const refreshedCookie = refreshedHeader.split(';')[0];
+    assert.notEqual(refreshedCookie, firstCookie);
+
+    // Wait another 2.2s (past original 4s+rounding expiry): original cookie fails, refreshed cookie still works
+    await new Promise((r) => setTimeout(r, 2200));
+    const oldRes = await fetch(`${url}/api/v1/tree`, { headers: { Cookie: firstCookie } });
+    assert.equal(oldRes.status, 401);
+    const newRes = await fetch(`${url}/api/v1/tree`, { headers: { Cookie: refreshedCookie } });
+    assert.equal(newRes.status, 200);
+  } finally {
+    if (!proc.killed) proc.kill('SIGTERM');
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

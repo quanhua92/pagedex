@@ -11,13 +11,22 @@ import {
 
 const COOKIE_NAME = 'pagedex_auth';
 const VAULT_COOKIE_NAME = 'pagedex_vault';
-const COOKIE_MAX_AGE = 60 * 60 * 24 * 30; // 30 days
+const DEFAULT_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+const VAULT_COOKIE_MAX_AGE = 60 * 60 * 24 * 30; // 30 days (non-secret UI preference)
 
 const rateState = { failures: [], lockedUntil: 0 };
 
 function readPositiveInt(envVal, fallback) {
   const n = Number(envVal);
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : fallback;
+}
+
+export function getSessionTtlMs() {
+  return readPositiveInt(process.env.PAGEDEX_SESSION_TTL_MS, DEFAULT_SESSION_TTL_MS);
+}
+
+function getSessionMaxAgeSec() {
+  return Math.max(1, Math.floor(getSessionTtlMs() / 1000));
 }
 
 function getRateLimitConfig() {
@@ -114,38 +123,67 @@ export function matchAuthToken(candidate, vault = getActiveVault()) {
   return matchTokenInList(candidate, getVaultAuthTokens(vault));
 }
 
-function signSessionValue(token) {
+function signSessionValue(token, now = Date.now()) {
   const nonce = randomBytes(16).toString('hex');
-  const sig = createHmac('sha256', token).update(nonce).digest('hex');
-  return `${nonce}.${sig}`;
+  const exp = Math.ceil((now + getSessionTtlMs()) / 1000).toString(36);
+  const sig = createHmac('sha256', token).update(`${nonce}.${exp}`).digest('hex');
+  return `${nonce}.${exp}.${sig}`;
 }
 
-function verifySingleSession(entry, tokens) {
-  if (typeof entry !== 'string') return false;
-  const dot = entry.indexOf('.');
-  if (dot <= 0) return false;
-  const nonce = entry.slice(0, dot);
-  const sig = entry.slice(dot + 1);
-  if (!nonce || !sig) return false;
-  let valid = false;
+function inspectSingleSession(entry, tokens, now = Date.now()) {
+  if (typeof entry !== 'string') return null;
+  const parts = entry.split('.');
+  if (parts.length !== 3) return null;
+  const [nonce, exp, sig] = parts;
+  if (!nonce || !/^[0-9a-z]+$/.test(exp) || !sig) return null;
+  let matchedToken = null;
   for (const t of tokens) {
-    const expected = createHmac('sha256', t).update(nonce).digest('hex');
+    const expected = createHmac('sha256', t).update(`${nonce}.${exp}`).digest('hex');
     if (safeEqual(sig, expected)) {
-      valid = true;
+      matchedToken = t;
     }
   }
-  return valid;
+  if (!matchedToken) return null;
+  const expiresAt = Number.parseInt(exp, 36) * 1000;
+  if (expiresAt <= now) return null;
+  return { matchedToken, expiresAt, entry };
 }
 
-function verifySessionValue(value, tokens = readAuthTokens()) {
-  if (typeof value !== 'string' || !value) return false;
-  let valid = false;
-  for (const entry of value.split(',').filter(Boolean)) {
-    if (verifySingleSession(entry, tokens)) {
-      valid = true;
+function inspectSessionValue(value, tokens = readAuthTokens(), now = Date.now()) {
+  if (typeof value !== 'string' || !value) return null;
+  let best = null;
+  const entries = value.split(',').filter(Boolean);
+  for (const entry of entries) {
+    const info = inspectSingleSession(entry, tokens, now);
+    if (info && (!best || info.expiresAt > best.expiresAt)) {
+      best = info;
     }
   }
-  return valid;
+  return best ? { ...best, entries } : null;
+}
+
+function verifySessionValue(value, tokens = readAuthTokens(), now = Date.now()) {
+  return Boolean(inspectSessionValue(value, tokens, now));
+}
+
+function maybeRefreshSessionCookie(c, vault = getActiveVault(), now = Date.now()) {
+  if (!isVaultAuthEnabled(vault)) return;
+  const cookieVal = parseCookie(c.req.header('cookie') || '', COOKIE_NAME);
+  if (!cookieVal) return;
+  const info = inspectSessionValue(cookieVal, getVaultAuthTokens(vault), now);
+  if (!info) return;
+  const ttlMs = getSessionTtlMs();
+  // Sliding renewal: refresh once more than half the TTL has elapsed.
+  if (info.expiresAt - now > ttlMs / 2) return;
+  const fresh = signSessionValue(info.matchedToken, now);
+  const nextEntries = isMultiVault()
+    ? [...info.entries.filter((e) => e !== info.entry).slice(-9), fresh]
+    : [fresh];
+  c.header(
+    'Set-Cookie',
+    buildCookieHeader(nextEntries.join(','), getSessionMaxAgeSec(), isHttpsRequest(c), COOKIE_NAME),
+    { append: true }
+  );
 }
 
 function parseCookie(header, name) {
@@ -199,15 +237,18 @@ export async function authMiddleware(c, next) {
   if (!isRequestAuthenticated(c, vault)) {
     return c.json({ error: 'Unauthorized' }, 401);
   }
+  maybeRefreshSessionCookie(c, vault);
   return next();
 }
 
 export function registerAuthRoutes(app) {
   app.get('/api/v1/auth/status', (c) => {
     const active = getActiveVault();
+    const authenticated = isRequestAuthenticated(c, active);
+    if (authenticated) maybeRefreshSessionCookie(c, active);
     const payload = {
       required: isVaultAuthEnabled(active),
-      authenticated: isRequestAuthenticated(c, active)
+      authenticated
     };
     if (isMultiVault()) {
       payload.activeVault = active.id;
@@ -238,7 +279,7 @@ export function registerAuthRoutes(app) {
     if (!target) {
       return c.json({ error: 'Unknown vault' }, 404);
     }
-    c.header('Set-Cookie', buildCookieHeader(target.id, COOKIE_MAX_AGE, isHttpsRequest(c), VAULT_COOKIE_NAME));
+    c.header('Set-Cookie', buildCookieHeader(target.id, VAULT_COOKIE_MAX_AGE, isHttpsRequest(c), VAULT_COOKIE_NAME));
     if (!isRequestAuthenticated(c, target)) {
       return c.json({ error: 'Unauthorized', vault: target.id, required: true }, 401);
     }
@@ -303,9 +344,9 @@ export function registerAuthRoutes(app) {
     const existingRaw = isMultiVault() ? parseCookie(c.req.header('cookie') || '', COOKIE_NAME) : '';
     const existingEntries = existingRaw ? existingRaw.split(',').filter(Boolean).slice(-9) : [];
     const sessionVal = existingEntries.length > 0 ? `${existingEntries.join(',')},${newEntry}` : newEntry;
-    c.header('Set-Cookie', buildCookieHeader(sessionVal, COOKIE_MAX_AGE, secure, COOKIE_NAME));
+    c.header('Set-Cookie', buildCookieHeader(sessionVal, getSessionMaxAgeSec(), secure, COOKIE_NAME));
     if (isMultiVault()) {
-      c.header('Set-Cookie', buildCookieHeader(matchedVault.id, COOKIE_MAX_AGE, secure, VAULT_COOKIE_NAME), {
+      c.header('Set-Cookie', buildCookieHeader(matchedVault.id, VAULT_COOKIE_MAX_AGE, secure, VAULT_COOKIE_NAME), {
         append: true
       });
     }

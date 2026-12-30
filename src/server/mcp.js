@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import { McpServer, createMcpHandler, parseJSONRPCMessage } from '@modelcontextprotocol/server';
 import { z } from 'zod';
-import { parseTokenList, readTokenFile, safeEqual } from './auth.js';
+import { getVaultAuthTokens, isVaultAuthEnabled, parseTokenList, readTokenFile, safeEqual } from './auth.js';
 import {
   deleteNote,
   discardGitChange,
@@ -36,24 +36,34 @@ export function getMcpConfig() {
   return { mode, readOnly, allowWrite, allowDelete, allowGit };
 }
 
-function isMcpAuthEnabled() {
-  const vault = getActiveVault();
+function hasDedicatedMcpAuth(vault = getActiveVault()) {
   if (vault?.mcpTokenFile) return true;
   if (vault && !vault.allowGlobalAuth) return false;
   return Boolean(process.env.PAGEDEX_MCP_TOKEN_FILE || (process.env.PAGEDEX_MCP_TOKEN || '').trim());
 }
 
+function isMcpAuthEnabled() {
+  const vault = getActiveVault();
+  if (hasDedicatedMcpAuth(vault)) return true;
+  return isVaultAuthEnabled(vault);
+}
+
 function readMcpTokens() {
   const vault = getActiveVault();
-  if (vault?.mcpTokenFile) {
-    return readTokenFile(vault.mcpTokenFile);
+  if (hasDedicatedMcpAuth(vault)) {
+    if (vault?.mcpTokenFile) {
+      return readTokenFile(vault.mcpTokenFile);
+    }
+    const tokenFile = process.env.PAGEDEX_MCP_TOKEN_FILE;
+    if (tokenFile) {
+      return readTokenFile(tokenFile);
+    }
+    return parseTokenList(process.env.PAGEDEX_MCP_TOKEN || '');
   }
-  if (vault && !vault.allowGlobalAuth) return [];
-  const tokenFile = process.env.PAGEDEX_MCP_TOKEN_FILE;
-  if (tokenFile) {
-    return readTokenFile(tokenFile);
+  if (isVaultAuthEnabled(vault)) {
+    return getVaultAuthTokens(vault);
   }
-  return parseTokenList(process.env.PAGEDEX_MCP_TOKEN || '');
+  return [];
 }
 
 function isAuthorizedMcpRequest(req) {
