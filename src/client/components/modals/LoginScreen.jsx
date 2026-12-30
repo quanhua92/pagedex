@@ -1,12 +1,20 @@
 import React, { useState } from 'react';
 import { Eye, EyeOff, Lock } from 'lucide-react';
 
-export default function LoginScreen({ vaults = [], defaultVault = '', onAuthenticated }) {
+export default function LoginScreen({
+  vaults = [],
+  defaultVault = '',
+  lostDrafts = [],
+  onClearLostDrafts,
+  onAuthenticated
+}) {
   const [token, setToken] = useState('');
   const [showToken, setShowToken] = useState(false);
   const [selectedVault, setSelectedVault] = useState(() => defaultVault || vaults[0]?.id || '');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [drafts, setDrafts] = useState(lostDrafts);
+  const [copiedIdx, setCopiedIdx] = useState(-1);
 
   const effectiveVault = selectedVault || defaultVault || vaults[0]?.id || '';
 
@@ -94,6 +102,42 @@ export default function LoginScreen({ vaults = [], defaultVault = '', onAuthenti
           </div>
         </div>
         {error && <div className="login-error" role="alert">{error}</div>}
+        {drafts.length > 0 && (
+          <div className="lost-drafts-box" role="region" aria-label="Unsaved drafts">
+            <div className="lost-drafts-head">
+              <strong>Unsaved changes kept in memory</strong>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  onClearLostDrafts?.();
+                  setDrafts([]);
+                }}
+              >
+                Dismiss
+              </button>
+            </div>
+            <p className="modal-note" style={{ margin: '4px 0 8px' }}>
+              Your session ended while editing. Copy your text before reloading or closing this tab.
+            </p>
+            {drafts.map((d, i) => (
+              <div key={`${d.path}-${i}`} className="lost-draft-item">
+                <span className="lost-draft-path">{d.path}</span>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(d.content);
+                    setCopiedIdx(i);
+                    setTimeout(() => setCopiedIdx((cur) => (cur === i ? -1 : cur)), 2000);
+                  }}
+                >
+                  {copiedIdx === i ? 'Copied' : 'Copy'}
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
         <div className="modal-actions">
           <button type="submit" className="btn primary" disabled={busy}>
             <Lock size={14} strokeWidth={2} />

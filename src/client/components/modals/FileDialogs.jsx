@@ -194,19 +194,22 @@ export function MoveModal({
   moveTarget,
   setMoveTarget,
   allFolders,
+  flatFiles = [],
   moveError,
   confirmMoveItem
 }) {
   if (!moveTarget) return null;
 
+  const isDir = moveTarget.type === 'dir';
   const cleanDest = (moveTarget.destFolder || '').trim().replace(/^\/+|\/+$/g, '');
   const destPath = cleanDest ? `${cleanDest}/${moveTarget.name}` : moveTarget.name;
+  const affectedFiles = isDir ? flatFiles.filter((p) => p.startsWith(`${moveTarget.oldPath}/`)) : [];
 
   return (
     <div className="modal-backdrop" onClick={() => setMoveTarget(null)}>
       <div className="modal" style={{ height: 'auto', maxWidth: 460 }} onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
-          <h2>{moveTarget.type === 'dir' ? 'Move folder' : 'Move file'}</h2>
+          <h2>{isDir ? 'Move folder' : 'Move file'}</h2>
           <button className="btn" onClick={() => setMoveTarget(null)}>
             Close
           </button>
@@ -221,7 +224,7 @@ export function MoveModal({
               value={moveTarget.destFolder}
               onChange={(destFolder) => setMoveTarget((m) => ({ ...m, destFolder }))}
               allFolders={allFolders}
-              excludePrefix={moveTarget.type === 'dir' ? moveTarget.oldPath : ''}
+              excludePrefix={isDir ? moveTarget.oldPath : ''}
               defaultExpanded
               onEnter={confirmMoveItem}
             />
@@ -229,6 +232,21 @@ export function MoveModal({
           <div style={{ fontSize: 12, color: 'var(--muted)', fontFamily: 'var(--font-mono)' }}>
             To: {destPath}
           </div>
+          {isDir && affectedFiles.length > 0 && (
+            <div className="folder-preview-list">
+              <div className="folder-preview-summary">
+                {affectedFiles.length} file{affectedFiles.length === 1 ? '' : 's'} inside will move with this folder:
+              </div>
+              <ul>
+                {affectedFiles.slice(0, 6).map((p) => (
+                  <li key={p}>{p.slice(moveTarget.oldPath.length + 1)}</li>
+                ))}
+                {affectedFiles.length > 6 && (
+                  <li className="folder-preview-more">…and {affectedFiles.length - 6} more</li>
+                )}
+              </ul>
+            </div>
+          )}
           {moveError && (
             <div className="git-output" style={{ color: '#f87171' }}>
               {moveError}
@@ -251,6 +269,7 @@ export function MoveModal({
 export function DeleteConfirmModal({
   deleteTarget,
   setDeleteTarget,
+  flatFiles = [],
   deleteError,
   confirmDeleteFile
 }) {
@@ -258,7 +277,8 @@ export function DeleteConfirmModal({
 
   const isDir = typeof deleteTarget === 'object' && deleteTarget.type === 'dir';
   const targetPath = typeof deleteTarget === 'string' ? deleteTarget : deleteTarget.path;
-  const itemCount = isDir ? Number(deleteTarget.itemCount || 0) : 0;
+  const affectedFiles = isDir ? flatFiles.filter((p) => p.startsWith(`${targetPath}/`)) : [];
+  const itemCount = isDir ? Math.max(Number(deleteTarget.itemCount || 0), affectedFiles.length) : 0;
 
   return (
     <div className="modal-backdrop" onClick={() => setDeleteTarget(null)}>
@@ -285,6 +305,16 @@ export function DeleteConfirmModal({
               }}
             >
               Warning: this folder is not empty ({itemCount} file{itemCount === 1 ? '' : 's'} inside). All contents will be deleted.
+              {affectedFiles.length > 0 && (
+                <ul className="folder-preview-ul">
+                  {affectedFiles.slice(0, 6).map((p) => (
+                    <li key={p}>{p.slice(targetPath.length + 1)}</li>
+                  ))}
+                  {affectedFiles.length > 6 && (
+                    <li className="folder-preview-more">…and {affectedFiles.length - 6} more</li>
+                  )}
+                </ul>
+              )}
             </div>
           )}
           {deleteError && (

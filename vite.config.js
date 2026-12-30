@@ -35,6 +35,8 @@ function buildInfoPlugin() {
 export default defineConfig({
   root: 'src/client',
   plugins: [react(), buildInfoPlugin()],
+  // Build diagramFrame.js as a standalone ES module bundle for the isolated Mermaid iframe.
+  worker: { format: 'es' },
   server: {
     host: '0.0.0.0',
     port: 5173,

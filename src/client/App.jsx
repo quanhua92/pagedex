@@ -1,7 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { computeCollapsedDirs, loadSettings, resolveStartupPath } from './lib/settings.js';
 import { baseTitle, isMarkdownPath, isTextEditablePath, hashOf, resolveRelative } from './lib/paths.js';
+import {
+  broadcastAuthEvent,
+  clearLostDrafts,
+  keepLostDrafts,
+  peekLostDrafts,
+  subscribeAuthEvents
+} from './lib/authSync.js';
 import { useEdgeSwipe } from './lib/useEdgeSwipe.js';
+import { useBackCloses } from './lib/useBackCloses.js';
 import { useGitOps } from './hooks/useGitOps.js';
 import { useLayoutState } from './hooks/useLayoutState.js';
 import { useQuickSwitcher } from './hooks/useQuickSwitcher.js';
@@ -100,6 +108,7 @@ export default function App() {
   } = useLayoutState();
   const loadDiffRef = useRef(null);
   const uploadZipRef = useRef(null);
+  const handleUnauthorizedRef = useRef(null);
   const [splitMode, setSplitMode] = useState('single'); // 'single' | 'right' | 'down'
   const [activePaneId, setActivePaneId] = useState('primary'); // 'primary' | 'secondary'
   const [splitRatio, setSplitRatio] = useState(0.5);
@@ -113,6 +122,7 @@ export default function App() {
     },
     onDiffRequestedRef: loadDiffRef,
     onTabsOpenClose: () => setTabsOpen(false),
+    onUnauthorized: () => handleUnauthorizedRef.current?.(),
     showToast,
     autoSave: settings.autoSave !== false,
     autoSaveInterval: settings.autoSaveInterval ?? 10,
@@ -127,6 +137,7 @@ export default function App() {
     },
     onDiffRequestedRef: loadDiffRef,
     onTabsOpenClose: () => setTabsOpen(false),
+    onUnauthorized: () => handleUnauthorizedRef.current?.(),
     showToast,
     persistNavigation: false,
     autoSave: settings.autoSave !== false,
@@ -194,13 +205,15 @@ export default function App() {
     }
   };
 
-  const handleClosePane = (paneId = activePaneId) => {
+  const handleClosePane = async (paneId = activePaneId) => {
     if (splitMode === 'single') return;
     const closingPane = paneId === 'primary' ? primaryPane : secondaryPane;
-    if (closingPane.dirty && !window.confirm('Discard unsaved changes in this pane?')) return;
+    if (!(await closingPane.flushOrConfirmLeave('Discard unsaved changes in this pane?'))) return;
     if (paneId === 'primary') {
       if (secondaryPane.activePath) {
-        primaryPane.openFile(secondaryPane.activePath);
+        primaryPane.openFile(secondaryPane.activePath, false, primaryPane.activeTabIdRef.current, false, {
+          skipLeaveGuard: true
+        });
       } else {
         primaryPane.resetPane();
       }
@@ -542,7 +555,65 @@ export default function App() {
     openFile(activePath);
   }, [canAccessVault, vaultTick]);
 
+  function clearVaultStateForLogout({ rescueDrafts = true } = {}) {
+    if (rescueDrafts) {
+      const drafts = [];
+      for (const pane of panesRef.current) {
+        if (pane.dirtyRef.current && pane.draftContentRef.current) {
+          drafts.push({ path: pane.activePathRef.current || 'Untitled', content: pane.draftContentRef.current });
+        }
+      }
+      if (drafts.length > 0) keepLostDrafts(drafts);
+    }
+    setTree([]);
+    setFlatFiles([]);
+    setFileStats([]);
+    setTotalFiles(0);
+    setBacklinks({});
+    setGitChanges([]);
+    setDiffData(null);
+    primaryPane.resetPane();
+    secondaryPane.resetPane();
+    setSplitMode('single');
+    setActivePaneId('primary');
+  }
+
+  handleUnauthorizedRef.current = () => {
+    clearVaultStateForLogout({ rescueDrafts: true });
+    setAuthState((prev) => ({ ...prev, checked: true, required: true, authenticated: false }));
+  };
+
+  useEffect(() => {
+    return subscribeAuthEvents((ev) => {
+      if (ev.type === 'logout') {
+        clearVaultStateForLogout({ rescueDrafts: true });
+        setAuthState((prev) => ({ ...prev, checked: true, required: true, authenticated: false }));
+      } else if (ev.type === 'login') {
+        fetch('/api/v1/auth/status')
+          .then((r) => (r.ok ? r.json() : null))
+          .then((d) => {
+            if (d?.authenticated) {
+              setAuthState((prev) => ({
+                ...prev,
+                checked: true,
+                required: Boolean(d.required),
+                authenticated: true,
+                vaults: Array.isArray(d.vaults) ? d.vaults : prev.vaults,
+                activeVault: d.activeVault || prev.activeVault
+              }));
+            }
+          })
+          .catch(() => {});
+      }
+    });
+  }, []);
+
   async function selectVault(vaultId) {
+    for (const pane of panesRef.current) {
+      if (!(await pane.flushOrConfirmLeave('You have unsaved changes. Discard and switch vault?'))) {
+        return;
+      }
+    }
     const res = await fetch('/api/v1/vault/select', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -579,15 +650,25 @@ export default function App() {
   }
 
   async function handleLogout() {
+    for (const pane of panesRef.current) {
+      if (!(await pane.flushOrConfirmLeave('You have unsaved changes. Sign out and discard them?'))) {
+        return;
+      }
+    }
     await fetch('/api/v1/auth/logout', { method: 'POST' }).catch(() => {});
+    clearVaultStateForLogout({ rescueDrafts: false });
+    broadcastAuthEvent('logout');
     setAuthState((prev) => ({ ...prev, checked: true, required: true, authenticated: false }));
   }
 
   useEffect(() => {
-    const onHash = () => {
+    const onHash = async () => {
       const target = decodeURIComponent(location.hash.slice(1) || '');
       if (target && target !== activePathRef.current) {
-        openFile(target, false, activeTabIdRef.current);
+        const opened = await openFile(target, false, activeTabIdRef.current);
+        if (opened === false) {
+          location.hash = activePathRef.current ? encodeURIComponent(activePathRef.current) : '';
+        }
       }
     };
     window.addEventListener('hashchange', onHash);
@@ -620,7 +701,10 @@ export default function App() {
           const lastSave = pane.lastSelfSaveRef.current;
           if (lastSave.path === currentPath && now - lastSave.at < 1500) continue;
           if (msg.path && msg.path !== currentPath) continue;
-          await pane.openFile(currentPath, true, pane.activeTabIdRef.current);
+          await pane.openFile(currentPath, true, pane.activeTabIdRef.current, false, {
+            keepTyped: true,
+            skipLeaveGuard: true
+          });
         }
       }
     };
@@ -816,6 +900,19 @@ export default function App() {
     )
   });
 
+  useBackCloses(drawerOpen, () => setDrawerOpen(false));
+  useBackCloses(outlineDrawerOpen, () => setOutlineDrawerOpen(false));
+  useBackCloses(tabsOpen, () => setTabsOpen(false));
+  useBackCloses(switcherOpen, () => setSwitcherOpen(false));
+  useBackCloses(settingsOpen, () => setSettingsOpen(false));
+  useBackCloses(commitOpen, () => setCommitOpen(false));
+  useBackCloses(newNoteOpen, () => setNewNoteOpen(false));
+  useBackCloses(newFolderOpen, () => setNewFolderOpen(false));
+  useBackCloses(Boolean(renameTarget), () => setRenameTarget(null));
+  useBackCloses(Boolean(moveTarget), () => setMoveTarget(null));
+  useBackCloses(Boolean(deleteTarget), () => setDeleteTarget(null));
+  useBackCloses(Boolean(discardTarget), () => setDiscardTarget(null));
+
   if (!authState.checked) {
     return <div className="login-screen" />;
   }
@@ -825,9 +922,12 @@ export default function App() {
       <LoginScreen
         vaults={authState.vaults}
         defaultVault={authState.activeVault}
-        onAuthenticated={() =>
-          setAuthState((prev) => ({ ...prev, checked: true, required: true, authenticated: true }))
-        }
+        lostDrafts={peekLostDrafts()}
+        onClearLostDrafts={clearLostDrafts}
+        onAuthenticated={() => {
+          broadcastAuthEvent('login');
+          setAuthState((prev) => ({ ...prev, checked: true, required: true, authenticated: true }));
+        }}
       />
     );
   }
@@ -1211,6 +1311,7 @@ export default function App() {
         moveTarget={moveTarget}
         setMoveTarget={setMoveTarget}
         allFolders={allFolders}
+        flatFiles={flatFiles}
         moveError={moveError}
         confirmMoveItem={confirmMoveItem}
       />
@@ -1218,6 +1319,7 @@ export default function App() {
       <DeleteConfirmModal
         deleteTarget={deleteTarget}
         setDeleteTarget={setDeleteTarget}
+        flatFiles={flatFiles}
         deleteError={deleteError}
         confirmDeleteFile={confirmDeleteFile}
       />

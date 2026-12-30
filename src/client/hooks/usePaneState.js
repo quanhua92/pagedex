@@ -27,6 +27,7 @@ export function usePaneState({
   onOpenCleanup,
   onDiffRequestedRef,
   onTabsOpenClose,
+  onUnauthorized,
   showToast,
   persistNavigation = true,
   autoSave = true,
@@ -65,6 +66,9 @@ export function usePaneState({
   const lastSelfSaveRef = useRef({ path: '', at: 0 });
   const lastAutoSaveErrorRef = useRef(0);
   const saveActiveNoteRef = useRef(null);
+  const runningSaveRef = useRef(null);
+  const onUnauthorizedRef = useRef(onUnauthorized);
+  onUnauthorizedRef.current = onUnauthorized;
   activePathRef.current = activePath;
   activeTabIdRef.current = activeTab?.id || activeTabId;
   tabsRef.current = tabs;
@@ -73,10 +77,18 @@ export function usePaneState({
   savingRef.current = saving;
   viewModeRef.current = viewMode;
 
-  async function flushIfAutoSave() {
-    if (autoSave && !readOnly && dirtyRef.current && activePathRef.current) {
-      await saveActiveNoteRef.current?.(draftContentRef.current, { silent: true });
+  async function flushOrConfirmLeave(confirmMessage = 'You have unsaved changes. Discard them?') {
+    if (!dirtyRef.current) return true;
+    if (autoSave && !readOnly && activePathRef.current) {
+      for (let pass = 0; pass < 3 && dirtyRef.current; pass++) {
+        const ok = await saveActiveNoteRef.current?.(draftContentRef.current, { silent: true });
+        if (!ok) {
+          return window.confirm('Could not save your changes. Discard unsaved changes and continue?');
+        }
+      }
+      if (!dirtyRef.current) return true;
     }
+    return window.confirm(confirmMessage);
   }
 
   function setViewMode(nextOrUpdater) {
@@ -84,7 +96,8 @@ export function usePaneState({
     const next = typeof nextOrUpdater === 'function' ? nextOrUpdater(prev) : nextOrUpdater;
     const leavingEditor = (prev === 'edit' || prev === 'raw') && (next === 'preview' || next === 'diff');
     if (leavingEditor && autoSave && !readOnly && dirtyRef.current && activePathRef.current) {
-      flushIfAutoSave().then(() => {
+      flushOrConfirmLeave('Could not save your changes. Switch view without saving?').then((ok) => {
+        if (!ok) return;
         setViewModeState(next);
         if (next === 'diff' && activePathRef.current) {
           onDiffRequestedRef?.current?.(activePathRef.current);
@@ -114,18 +127,20 @@ export function usePaneState({
     relPath,
     preserveScroll = false,
     targetTabId = activeTab?.id || activeTabId,
-    restoreScroll = false
+    restoreScroll = false,
+    { keepTyped = false, skipLeaveGuard = false } = {}
   ) {
+    if (relPath !== activePathRef.current && !skipLeaveGuard) {
+      const ok = await flushOrConfirmLeave('You have unsaved changes. Discard and open another file?');
+      if (!ok) return false;
+    }
     const restoreSeq = ++restoreSeqRef.current;
     cancelRestoreRef.current?.();
     const suppressRestore = suppressRestoreRef.current;
     suppressRestoreRef.current = false;
-    if (relPath !== activePathRef.current) {
-      await flushIfAutoSave();
-    }
     if (!relPath) {
       setContent('');
-      return;
+      return true;
     }
     const prevScroll = scrollRef.current?.scrollTop ?? 0;
 
@@ -140,15 +155,22 @@ export function usePaneState({
       const checkRes = await fetch(`/api/v1/file?path=${encodeURIComponent(relPath)}`, {
         method: 'HEAD'
       });
+      if (restoreSeq !== restoreSeqRef.current) return false;
+      if (checkRes.status === 401) {
+        onUnauthorizedRef.current?.();
+        return false;
+      }
       if (!checkRes.ok) {
+        if (keepTyped && dirtyRef.current) return false;
         setContent('');
         setDraftContent('');
         setDirty(false);
         setTabs((prev) =>
           prev.map((t) => (t.id === targetTabId ? { ...t, path: null, title: 'New tab', preview: '' } : t))
         );
-        return;
+        return false;
       }
+      if (keepTyped && dirtyRef.current) return false;
       domTabIdRef.current = targetTabId;
       domPathRef.current = relPath;
       setContent('');
@@ -161,20 +183,29 @@ export function usePaneState({
       else nextPreview = '[Binary file — download]';
     } else {
       const res = await fetch(`/api/v1/file?path=${encodeURIComponent(relPath)}`);
+      if (restoreSeq !== restoreSeqRef.current) return false;
+      if (res.status === 401) {
+        onUnauthorizedRef.current?.();
+        return false;
+      }
       if (!res.ok) {
+        if (keepTyped && dirtyRef.current) return false;
         setContent('');
         setDraftContent('');
         setDirty(false);
         setTabs((prev) =>
           prev.map((t) => (t.id === targetTabId ? { ...t, path: null, title: 'New tab', preview: '' } : t))
         );
-        return;
+        return false;
       }
       const text = await res.text();
+      if (restoreSeq !== restoreSeqRef.current) return false;
+      if (keepTyped && dirtyRef.current) return false;
       domTabIdRef.current = targetTabId;
       domPathRef.current = relPath;
       setContent(text);
       setDraftContent(text);
+      dirtyRef.current = false;
       setDirty(false);
       nextPreview = text.replace(/^#+\s*/gm, '').slice(0, 260);
     }
@@ -213,6 +244,7 @@ export function usePaneState({
       });
     }
     if (viewMode === 'diff') onDiffRequestedRef?.current?.(relPath);
+    return true;
   }
 
   async function openInNewTab(relPath, mode = 'preview', heading = '') {
@@ -220,13 +252,14 @@ export function usePaneState({
     const queueHeading = () => setPendingHeading(heading ? { path: relPath, id: heading } : null);
     const existing = tabsRef.current.find((t) => t.path === relPath);
     if (existing) {
-      await switchTab(existing, { restore: !heading }); // a heading link wins over the saved position
+      const switched = await switchTab(existing, { restore: !heading }); // a heading link wins over the saved position
+      if (!switched) return;
       setViewMode(mode);
       queueHeading();
       return;
     }
+    if (!(await flushOrConfirmLeave('You have unsaved changes. Discard and open a new tab?'))) return;
     saveTabScroll();
-    await flushIfAutoSave();
     const id = makeTabId();
     activePathRef.current = relPath;
     activeTabIdRef.current = id;
@@ -237,19 +270,20 @@ export function usePaneState({
       return [...prev, { id, path: relPath, title: baseTitle(relPath), preview: '' }];
     });
     setActiveTabId(id);
-    await openFile(relPath, false, id);
+    await openFile(relPath, false, id, false, { skipLeaveGuard: true });
     setViewMode(mode);
     queueHeading();
   }
 
   async function createNewTab() {
+    if (!(await flushOrConfirmLeave('You have unsaved changes. Discard and open a new tab?'))) return;
     saveTabScroll(); // the outgoing note is still on screen; keep its place
-    await flushIfAutoSave();
     const id = makeTabId();
     setTabs((prev) => [...prev, { id, path: null, title: 'New tab', preview: '' }]);
     setActiveTabId(id);
     setContent('');
     setDraftContent('');
+    dirtyRef.current = false;
     setDirty(false);
     onTabsOpenClose?.();
   }
@@ -269,13 +303,13 @@ export function usePaneState({
     setViewMode('preview');
   }
 
-  function closeTab(id, e) {
+  async function closeTab(id, e) {
     e?.stopPropagation();
     const isClosingActive = id === (activeTab?.id || activeTabId);
-    if (isClosingActive && dirty && !window.confirm('You have unsaved changes. Discard and close tab?')) {
+    if (isClosingActive && !(await flushOrConfirmLeave('You have unsaved changes. Discard and close tab?'))) {
       return;
     }
-    const next = tabs.filter((t) => t.id !== id);
+    const next = tabsRef.current.filter((t) => t.id !== id);
     tabScrollRef.current.delete(id);
     if (next.length === 0) {
       domTabIdRef.current = null;
@@ -284,12 +318,14 @@ export function usePaneState({
       setActiveTabId(fresh.id);
       setContent('');
       setDraftContent('');
+      dirtyRef.current = false;
       setDirty(false);
       if (persistNavigation) location.hash = '';
       return;
     }
     setTabs(next);
     if (isClosingActive) {
+      dirtyRef.current = false;
       setDirty(false);
       const target = next[next.length - 1];
       setActiveTabId(target.id);
@@ -297,7 +333,7 @@ export function usePaneState({
       // re-open the note in a second, non-restoring pass.
       activeTabIdRef.current = target.id;
       activePathRef.current = target.path || '';
-      if (target.path) openFile(target.path, false, target.id, true);
+      if (target.path) openFile(target.path, false, target.id, true, { skipLeaveGuard: true });
       else {
         setContent('');
         setDraftContent('');
@@ -311,12 +347,8 @@ export function usePaneState({
     const keep = list.find((t) => t.id === id);
     if (!keep || list.length <= 1) return;
     const isKeepingActive = id === activeTabIdRef.current;
-    if (!isKeepingActive && dirtyRef.current) {
-      if (autoSave && !readOnly) {
-        await flushIfAutoSave();
-      } else if (!window.confirm('You have unsaved changes. Discard and close other tabs?')) {
-        return;
-      }
+    if (!isKeepingActive && !(await flushOrConfirmLeave('You have unsaved changes. Discard and close other tabs?'))) {
+      return;
     }
     setTabs([keep]);
     for (const tabId of [...tabScrollRef.current.keys()]) {
@@ -329,7 +361,7 @@ export function usePaneState({
       activePathRef.current = keep.path || '';
       setActiveTabId(keep.id);
       if (keep.path) {
-        openFile(keep.path, false, keep.id, true);
+        openFile(keep.path, false, keep.id, true, { skipLeaveGuard: true });
       } else {
         setContent('');
         setDraftContent('');
@@ -339,12 +371,8 @@ export function usePaneState({
   }
 
   async function closeAllTabs() {
-    if (dirtyRef.current) {
-      if (autoSave && !readOnly) {
-        await flushIfAutoSave();
-      } else if (!window.confirm('You have unsaved changes. Discard and close all tabs?')) {
-        return;
-      }
+    if (!(await flushOrConfirmLeave('You have unsaved changes. Discard and close all tabs?'))) {
+      return;
     }
     const fresh = { id: makeTabId(), path: null, title: 'New tab', preview: '' };
     tabScrollRef.current.clear();
@@ -361,27 +389,31 @@ export function usePaneState({
   }
 
   async function switchTab(tab, { restore = true } = {}) {
-    saveTabScroll();
     if (tab.id !== activeTabIdRef.current) {
-      await flushIfAutoSave();
+      if (!(await flushOrConfirmLeave('You have unsaved changes. Discard and switch tab?'))) {
+        return false;
+      }
     }
+    saveTabScroll();
     activeTabIdRef.current = tab.id;
     activePathRef.current = tab.path || '';
     setActiveTabId(tab.id);
     onTabsOpenClose?.(true);
     if (tab.path) {
-      await openFile(tab.path, false, tab.id, restore);
+      await openFile(tab.path, false, tab.id, restore, { skipLeaveGuard: true });
     } else {
       setContent('');
       setDraftContent('');
+      dirtyRef.current = false;
       setDirty(false);
       if (persistNavigation) location.hash = '';
     }
+    return true;
   }
 
-  async function saveActiveNote(markdown, { silent = false } = {}) {
+  async function runSave(markdown, { silent = false } = {}) {
     const targetPath = activePathRef.current;
-    if (!targetPath || readOnly || savingRef.current) return false;
+    if (!targetPath || readOnly) return false;
     savingRef.current = true;
     setSaving(true);
     try {
@@ -390,6 +422,10 @@ export function usePaneState({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ path: targetPath, content: markdown })
       });
+      if (res.status === 401) {
+        onUnauthorizedRef.current?.();
+        return false;
+      }
       if (res.ok) {
         lastSelfSaveRef.current = { path: targetPath, at: Date.now() };
         if (activePathRef.current === targetPath) {
@@ -421,6 +457,15 @@ export function usePaneState({
       savingRef.current = false;
       setSaving(false);
     }
+  }
+
+  function saveActiveNote(markdown, options = {}) {
+    if (runningSaveRef.current) return runningSaveRef.current;
+    const p = runSave(markdown, options).finally(() => {
+      if (runningSaveRef.current === p) runningSaveRef.current = null;
+    });
+    runningSaveRef.current = p;
+    return p;
   }
   saveActiveNoteRef.current = saveActiveNote;
 
@@ -481,9 +526,11 @@ export function usePaneState({
     activePathRef,
     activeTabIdRef,
     tabsRef,
+    draftContentRef,
     dirtyRef,
     savingRef,
     lastSelfSaveRef,
+    flushOrConfirmLeave,
     openFile,
     openInNewTab,
     suppressNextRestore,

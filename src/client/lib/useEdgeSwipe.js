@@ -7,6 +7,14 @@ const COMMIT_RATIO = 0.25;
 const FLICK_VELOCITY = 0.28; // px/ms
 const FLICK_MIN_PX = 18;
 
+function isInsideOverlay(el) {
+  return Boolean(
+    el &&
+      typeof el.closest === 'function' &&
+      el.closest('.modal-backdrop, .modal, .context-menu, .lightbox, [role="dialog"]')
+  );
+}
+
 function isInsideHorizontalScroll(el) {
   let node = el;
   while (node && node !== document.body) {
@@ -82,6 +90,7 @@ export function useEdgeSwipe({
     const onTouchStart = (e) => {
       const s = stateRef.current;
       if (s.disabled || e.touches.length !== 1) return;
+      if (isInsideOverlay(e.target)) return;
 
       const touch = e.touches[0];
       const startX = touch.clientX;
@@ -93,9 +102,11 @@ export function useEdgeSwipe({
       let action = null;
 
       if (s.drawerOpen && vw <= 768) {
+        if (isInsideHorizontalScroll(e.target)) return;
         side = 'left';
         action = 'close';
       } else if (s.outlineDrawerOpen && vw <= 960 && s.outlinePosition !== 'bottom') {
+        if (isInsideHorizontalScroll(e.target)) return;
         side = 'right';
         action = 'close';
       } else if (!s.drawerOpen && !s.outlineDrawerOpen && !isInsideHorizontalScroll(e.target)) {

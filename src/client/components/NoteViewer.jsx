@@ -3,6 +3,8 @@ import { Folder, Home, Plus, Search, Settings } from 'lucide-react';
 import { parseDelimitedText } from '../lib/csv.js';
 import { getImageSiblings, isTextEditablePath } from '../lib/paths.js';
 import { useImageSwipe } from '../lib/useImageSwipe.js';
+import { useBackCloses } from '../lib/useBackCloses.js';
+import { drawDiagram } from '../lib/drawDiagram.js';
 import { useRawToken } from '../hooks/useRawToken.js';
 import ImageNavBar from './ImageNavBar.jsx';
 import TiptapEditor from '../TiptapEditor.jsx';
@@ -85,56 +87,70 @@ export default function NoteViewer({
     if (blocks.length === 0) return;
 
     let cancelled = false;
-    (async () => {
-      const { default: mermaid } = await import('mermaid');
-      if (cancelled) return;
-      const isDark = settings.theme === 'dark';
-      mermaid.initialize({
-        startOnLoad: false,
-        theme: isDark ? 'dark' : 'default',
-        securityLevel: 'strict'
-      });
-      const renderedForPrint = [];
-      for (const block of blocks) {
-        if (cancelled) return;
-        const code = block.querySelector('code')?.textContent || '';
-        const id = `mermaid-${Math.random().toString(36).slice(2, 10)}`;
-        try {
-          const { svg } = await mermaid.render(id, code);
-          if (!cancelled) {
-            block.innerHTML = `<div class="mermaid-svg">${svg}</div>`;
-            if (isDark) renderedForPrint.push({ block, code });
-          }
-        } catch (err) {
-          if (!cancelled && !block.querySelector('.mermaid-error')) {
-            const note = document.createElement('div');
-            note.className = 'mermaid-error';
-            note.textContent = `Mermaid error: ${err?.message || 'Invalid diagram syntax'}`;
-            block.prepend(note);
-          }
-        }
-      }
-      if (!cancelled && isDark && renderedForPrint.length > 0) {
-        mermaid.initialize({
-          startOnLoad: false,
-          theme: 'default',
-          securityLevel: 'strict'
-        });
-        for (const { block, code } of renderedForPrint) {
-          if (cancelled) return;
+    const isDark = settings.theme === 'dark';
+    const baseConfig = {
+      startOnLoad: false,
+      theme: isDark ? 'dark' : 'default',
+      securityLevel: 'strict'
+    };
+
+    const renderBlock = async (block, code, { anyway = false } = {}) => {
+      const id = `mermaid-${Math.random().toString(36).slice(2, 10)}`;
+      try {
+        const svg = await drawDiagram(id, code, baseConfig, { anyway });
+        if (cancelled) return false;
+        block.innerHTML = `<div class="mermaid-svg">${svg}</div>`;
+        if (isDark) {
           const printId = `mermaid-p-${Math.random().toString(36).slice(2, 10)}`;
           try {
-            const { svg } = await mermaid.render(printId, code);
+            const printSvg = await drawDiagram(
+              printId,
+              code,
+              { startOnLoad: false, theme: 'default', securityLevel: 'strict' },
+              { anyway }
+            );
             if (!cancelled) {
               const printDiv = document.createElement('div');
               printDiv.className = 'mermaid-svg-print';
-              printDiv.innerHTML = svg;
+              printDiv.innerHTML = printSvg;
               block.appendChild(printDiv);
             }
           } catch {
             // Keep dark SVG fallback if light re-render fails
           }
         }
+        return true;
+      } catch (err) {
+        if (cancelled) return false;
+        block.querySelector('.mermaid-error')?.remove();
+        const note = document.createElement('div');
+        note.className = 'mermaid-error';
+        if (err?.name === 'FrozeBefore') {
+          const msg = document.createElement('span');
+          msg.textContent = 'Skipped: this diagram previously froze the page. ';
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'btn';
+          btn.textContent = 'Render anyway';
+          btn.style.marginLeft = '6px';
+          btn.onclick = () => {
+            note.remove();
+            void renderBlock(block, code, { anyway: true });
+          };
+          note.append(msg, btn);
+        } else {
+          note.textContent = `Mermaid error: ${err?.message || 'Invalid diagram syntax'}`;
+        }
+        block.prepend(note);
+        return false;
+      }
+    };
+
+    (async () => {
+      for (const block of blocks) {
+        if (cancelled) return;
+        const code = block.querySelector('code')?.textContent || '';
+        await renderBlock(block, code);
       }
     })();
 
@@ -142,6 +158,8 @@ export default function NoteViewer({
       cancelled = true;
     };
   }, [renderedHtml, viewMode, isMarkdown, settings.theme]);
+
+  useBackCloses(Boolean(lightbox), () => setLightbox(null));
 
   useEffect(() => {
     if (!lightbox) return;

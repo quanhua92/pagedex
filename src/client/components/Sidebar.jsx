@@ -231,23 +231,28 @@ export default function Sidebar({
   };
   useEffect(() => () => cancelPendingClick(), []);
 
+  const openAndSwitchMode = (p, mode, afterOpen) => {
+    Promise.resolve(openFile(p)).then((ok) => {
+      if (ok === false) return;
+      setViewMode(mode);
+      afterOpen?.();
+    });
+  };
+
   const handleSelectFile = (p, e, { mode = 'preview', afterOpen } = {}) => {
     const isAuxOrMod = Boolean(e && (e.metaKey || e.ctrlKey || e.button === 1));
     if (e?.type === 'dblclick') {
       cancelPendingClick();
       if (openInNewTab) {
-        openInNewTab(p, mode);
+        Promise.resolve(openInNewTab(p, mode)).then(() => afterOpen?.());
       } else {
-        setViewMode(mode);
-        openFile(p);
+        openAndSwitchMode(p, mode, afterOpen);
       }
-      afterOpen?.();
       return;
     }
     if (isAuxOrMod && openInNewTab) {
       cancelPendingClick();
-      openInNewTab(p, mode);
-      afterOpen?.();
+      Promise.resolve(openInNewTab(p, mode)).then(() => afterOpen?.());
       return;
     }
     if (e?.type === 'click' && e.detail >= 2) {
@@ -256,17 +261,13 @@ export default function Sidebar({
     }
     if (!e || e.detail === 0 || !openInNewTab) {
       cancelPendingClick();
-      setViewMode(mode);
-      openFile(p);
-      afterOpen?.();
+      openAndSwitchMode(p, mode, afterOpen);
       return;
     }
     cancelPendingClick();
     clickTimerRef.current = setTimeout(() => {
       clickTimerRef.current = null;
-      setViewMode(mode);
-      openFile(p);
-      afterOpen?.();
+      openAndSwitchMode(p, mode, afterOpen);
     }, 220);
   };
 
