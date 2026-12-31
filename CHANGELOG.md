@@ -2,6 +2,12 @@
 
 All notable changes to `pagedex` will be documented in this file.
 
+## [0.1.32] - 2026-12-31
+
+### Features
+
+- **client:** add sidebar menu actions and fix file tree sync (6b8f498)
+
 ## [0.1.31] - 2026-12-31
 
 ### Features
