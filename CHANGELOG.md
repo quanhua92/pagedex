@@ -2,6 +2,13 @@
 
 All notable changes to `pagedex` will be documented in this file.
 
+## [0.1.31] - 2026-12-31
+
+### Features
+
+- **auth:** 7d sliding signed sessions and MCP fallback to vault auth (c452936)
+- **client:** harden edits, auth sync, diagrams, back nav, and folder previews (2be2dbd)
+
 ## [0.1.30] - 2026-12-29
 
 ### Bug Fixes
