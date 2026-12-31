@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Eye, LogOut, Moon, MoreVertical, Pin, Plus, RefreshCw, Sun } from 'lucide-react';
+import { ChevronsDownUp, Eye, LocateFixed, LogOut, Moon, MoreVertical, Pin, Plus, RefreshCw, Sun } from 'lucide-react';
+import { computeCollapsedDirs } from '../lib/settings.js';
 
 function findTreeNode(nodes, targetPath) {
   for (const node of nodes || []) {
@@ -196,6 +197,9 @@ export default function Sidebar({
   collapsed,
   hiddenSet,
   toggleDir,
+  onCollapseAll,
+  onRevealActive,
+  onLoadPinnedDir,
   setViewMode,
   openFile,
   openInNewTab,
@@ -272,9 +276,12 @@ export default function Sidebar({
   };
 
   const togglePinnedDir = (dirPath) => {
+    const node = findTreeNode(tree, dirPath);
+    const needsLoad = Boolean(node?.lazy && !node.childrenLoaded);
+    if (needsLoad) onLoadPinnedDir?.(dirPath);
     setPinnedCollapsed((prev) => {
       const next = new Set(prev);
-      if (next.has(dirPath)) next.delete(dirPath);
+      if (needsLoad || next.has(dirPath)) next.delete(dirPath);
       else next.add(dirPath);
       return next;
     });
@@ -338,6 +345,48 @@ export default function Sidebar({
                 onClick={() => setMenuOpen(false)}
               />
               <div className="more-menu" onClick={(e) => e.stopPropagation()}>
+                {sidebarTab === 'files' && onCollapseAll && (
+                  <button
+                    className="more-item"
+                    disabled={Boolean(filter)}
+                    onClick={() => {
+                      onCollapseAll();
+                      setPinnedCollapsed(computeCollapsedDirs(pinnedNodes, [], 0));
+                      setMenuOpen(false);
+                    }}
+                  >
+                    <ChevronsDownUp className="menu-item-icon" size={14} strokeWidth={1.9} aria-hidden="true" />
+                    <span>Collapse all</span>
+                  </button>
+                )}
+                {sidebarTab === 'files' && onRevealActive && (
+                  <button
+                    className="more-item"
+                    disabled={!activePath}
+                    onClick={() => {
+                      setFilter('');
+                      onRevealActive();
+                      setMenuOpen(false);
+                    }}
+                  >
+                    <LocateFixed className="menu-item-icon" size={14} strokeWidth={1.9} aria-hidden="true" />
+                    <span>Reveal current file</span>
+                  </button>
+                )}
+                {sidebarTab === 'files' && (
+                  <button
+                    className="more-item"
+                    aria-pressed={settings.showHidden === true}
+                    onClick={() => {
+                      setSettings((s) => ({ ...s, showHidden: s.showHidden !== true }));
+                      setMenuOpen(false);
+                    }}
+                  >
+                    <Eye className="menu-item-icon" size={14} strokeWidth={1.9} aria-hidden="true" />
+                    <span>Show hidden files</span>
+                    {settings.showHidden === true && <span className="more-item-check" aria-hidden="true">✓</span>}
+                  </button>
+                )}
                 <button
                   className="more-item"
                   onClick={() => {

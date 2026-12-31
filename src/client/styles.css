@@ -331,6 +331,7 @@ html, body, #root {
 .more-item-check { margin-left: auto; }
 .more-item-divider { border-top: 1px solid var(--border); margin-top: 3px; padding-top: 9px; }
 .more-item:hover { background: var(--bg-hover); }
+.more-item:disabled { opacity: 0.45; cursor: default; background: transparent; }
 .more-item.active { color: var(--accent); font-weight: 600; }
 .outline-menu-trigger { display: none; }
 .outline-menu-trigger.show-desktop { display: flex; }

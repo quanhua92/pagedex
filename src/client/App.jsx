@@ -66,6 +66,11 @@ function updateTreeNode(nodes, targetPath, updater) {
   return changed ? next : nodes;
 }
 
+function ancestorDirs(filePath) {
+  const parts = (filePath || '').split('/').slice(0, -1);
+  return parts.map((_, i) => parts.slice(0, i + 1).join('/'));
+}
+
 function buildAccentVars(hex, theme) {
   if (typeof hex !== 'string' || !/^#[0-9a-f]{6}$/i.test(hex)) return {};
   const r = parseInt(hex.slice(1, 3), 16);
@@ -406,8 +411,53 @@ export default function App() {
     return out;
   }, [tree, hiddenSet]);
 
+  // Long-lived SSE/visibility handlers hold an old fetchTree, so read the setting from a ref.
+  const showHiddenRef = useRef(false);
+  showHiddenRef.current = settings.showHidden === true;
+  const treeSeqRef = useRef({ started: 0, applied: 0 });
+  const vaultEpochRef = useRef(0); // bumped on vault switch and logout to drop late responses
+  const loadedLazyDirsRef = useRef(new Set()); // dot folders opened so far, parents before children
+
+  function startNewVaultEpoch() {
+    vaultEpochRef.current += 1;
+    loadedLazyDirsRef.current = new Set();
+  }
+
+  async function fetchDirChildren(dirPath) {
+    try {
+      const showHidden = showHiddenRef.current ? '&showHidden=1' : '';
+      const res = await fetch(`/api/v1/tree/children?path=${encodeURIComponent(dirPath)}${showHidden}`);
+      if (!res.ok) return null;
+      const data = await res.json();
+      return Array.isArray(data.children) ? data.children : [];
+    } catch {
+      // Ignore transient lazy-load errors; folder can be retried by clicking again.
+      return null;
+    }
+  }
+
+  const withChildren = (nodes, dirPath, children) =>
+    updateTreeNode(nodes, dirPath, (n) => ({ ...n, children, lazy: false, childrenLoaded: true }));
+
+  // The server always sends dot folders unloaded, so refill the ones already opened.
+  async function restoreLazyDirs(nodes, isStale) {
+    let next = nodes;
+    for (const dir of loadedLazyDirsRef.current) {
+      if (!findTreeNode(next, dir)?.lazy) continue;
+      const children = await fetchDirChildren(dir);
+      if (isStale()) return next;
+      if (children) next = withChildren(next, dir, children);
+    }
+    return next;
+  }
+
   async function fetchTree({ force = false } = {}) {
-    const showHidden = settings.showHidden === true ? '&showHidden=1' : '';
+    const seq = ++treeSeqRef.current.started;
+    const epoch = vaultEpochRef.current;
+    const hidden = showHiddenRef.current;
+    const isStale = () =>
+      seq < treeSeqRef.current.applied || epoch !== vaultEpochRef.current || hidden !== showHiddenRef.current;
+    const showHidden = hidden ? '&showHidden=1' : '';
     const treeUrl = force
       ? `/api/v1/tree?limit=10000&refresh=1${showHidden}`
       : `/api/v1/tree?limit=10000${showHidden}`;
@@ -415,11 +465,31 @@ export default function App() {
       fetch(treeUrl),
       fetch('/api/v1/changes')
     ]);
+    if (isStale()) return;
+    if (treeRes.status === 401) {
+      handleUnauthorizedRef.current?.();
+      return;
+    }
+    if (!treeRes.ok) return;
     const data = await treeRes.json();
-    setTree(data.tree);
+    if (!seededAutoCollapseRef.current) {
+      // First load: also fetch any dot folders leading to the open file.
+      for (const dir of ancestorDirs(activePaneRef.current.activePathRef.current)) {
+        loadedLazyDirsRef.current.add(dir);
+      }
+    }
+    const nextTree = await restoreLazyDirs(data.tree, isStale);
+    if (isStale()) return;
+    treeSeqRef.current.applied = seq;
+    setTree(nextTree);
     if (!seededAutoCollapseRef.current && Array.isArray(data.tree)) {
       seededAutoCollapseRef.current = true;
-      setCollapsed(computeCollapsedDirs(data.tree, settings.autoCollapsed, settings.autoExpandDepth));
+      const seeded = computeCollapsedDirs(data.tree, settings.autoCollapsed, settings.autoExpandDepth);
+      // Keep the open file visible: the default folds would otherwise hide a deep-linked file.
+      const openFileDirs = ancestorDirs(activePaneRef.current.activePathRef.current);
+      for (const dir of openFileDirs) seeded.delete(dir);
+      setCollapsed(seeded);
+      if (openFileDirs.length) setRevealTick((t) => t + 1);
     }
     setFlatFiles(data.flatFiles);
     setFileStats(data.fileStats || []);
@@ -427,6 +497,7 @@ export default function App() {
     setBacklinks(data.backlinks);
     if (changesRes.ok) {
       const cData = await changesRes.json();
+      if (isStale()) return;
       setGitChanges(cData.changes || []);
     }
   }
@@ -565,6 +636,7 @@ export default function App() {
       }
       if (drafts.length > 0) keepLostDrafts(drafts);
     }
+    startNewVaultEpoch();
     setTree([]);
     setFlatFiles([]);
     setFileStats([]);
@@ -634,6 +706,7 @@ export default function App() {
     setFilter('');
     setVaultsInfo((prev) => ({ ...prev, activeVault: vaultId }));
     if (res.status === 401) {
+      startNewVaultEpoch();
       setAuthState((prev) => ({
         ...prev,
         checked: true,
@@ -644,6 +717,7 @@ export default function App() {
       return;
     }
     if (!res.ok) return;
+    startNewVaultEpoch();
     const data = await res.json();
     if (typeof data.readOnly === 'boolean') setReadOnly(data.readOnly);
     setVaultTick((t) => t + 1);
@@ -722,14 +796,8 @@ export default function App() {
     };
   }, [canAccessVault, vaultTick]);
 
-  useEffect(() => {
-    if (!activePath || !activePath.includes('/')) return;
-    const parts = activePath.split('/');
-    parts.pop();
-    const ancestors = [];
-    for (let i = 0; i < parts.length; i++) {
-      ancestors.push(parts.slice(0, i + 1).join('/'));
-    }
+  function expandAncestors(filePath) {
+    const ancestors = ancestorDirs(filePath);
     setCollapsed((prev) => {
       let changed = false;
       const next = new Set(prev);
@@ -738,6 +806,39 @@ export default function App() {
       }
       return changed ? next : prev;
     });
+    return ancestors;
+  }
+
+  const [revealTick, setRevealTick] = useState(0);
+
+  async function revealActiveFile() {
+    if (!activePath) return;
+    let nodes = tree;
+    for (const dir of expandAncestors(activePath)) {
+      const node = nodes.find((n) => n.path === dir);
+      const isHidden = !node || hiddenSet.has(dir.toLowerCase()) || hiddenSet.has(node.name.toLowerCase());
+      if (isHidden) nodes = [];
+      else nodes = node.lazy && !node.childrenLoaded ? await loadDirChildren(dir) : node.children || [];
+      if (!nodes.length) break;
+    }
+    if (activePaneRef.current.activePathRef.current !== activePath) return; // switched files meanwhile
+    if (!nodes.some((n) => n.path === activePath)) {
+      showToast('This file is not shown in the file tree');
+      return;
+    }
+    setRevealTick((t) => t + 1);
+  }
+
+  // Scroll after the expanded folders have rendered. The last match is the main tree row, not a pinned copy.
+  useEffect(() => {
+    if (!revealTick) return;
+    const rows = document.querySelectorAll('.sidebar .tree-file-row.active');
+    rows[rows.length - 1]?.scrollIntoView({ block: 'center' });
+  }, [revealTick]);
+
+  useEffect(() => {
+    if (!activePath || !activePath.includes('/')) return;
+    expandAncestors(activePath);
     const raf = requestAnimationFrame(() => {
       document.querySelector('.sidebar .tree-file-row.active')?.scrollIntoView({ block: 'nearest' });
     });
@@ -814,25 +915,26 @@ export default function App() {
       return next;
     });
 
-    if (!isLazyUnloaded) return;
-    try {
-      const showHidden = settings.showHidden === true ? '&showHidden=1' : '';
-      const res = await fetch(
-        `/api/v1/tree/children?path=${encodeURIComponent(dirPath)}${showHidden}`
-      );
-      if (!res.ok) return;
-      const data = await res.json();
-      setTree((prev) =>
-        updateTreeNode(prev, dirPath, (n) => ({
-          ...n,
-          children: Array.isArray(data.children) ? data.children : [],
-          lazy: false,
-          childrenLoaded: true
-        }))
-      );
-    } catch {
-      // Ignore transient lazy-load errors; folder can be retried by clicking again.
+    if (isLazyUnloaded) await loadDirChildren(dirPath);
+  }
+
+  async function loadDirChildren(dirPath) {
+    const epoch = vaultEpochRef.current;
+    loadedLazyDirsRef.current.add(dirPath);
+    const children = await fetchDirChildren(dirPath);
+    if (epoch !== vaultEpochRef.current) return [];
+    if (!children) {
+      loadedLazyDirsRef.current.delete(dirPath);
+      return [];
     }
+    setTree((prev) => withChildren(prev, dirPath, children));
+    return children;
+  }
+
+  // Load a folder opened from Pinned, keeping its copy in the main tree folded.
+  function loadPinnedDir(dirPath) {
+    setCollapsed((prev) => new Set(prev).add(dirPath));
+    return loadDirChildren(dirPath);
   }
 
   const currentBacklinks = backlinks[activePath] || [];
@@ -969,6 +1071,9 @@ export default function App() {
           collapsed={collapsed}
           hiddenSet={hiddenSet}
           toggleDir={toggleDir}
+          onCollapseAll={() => setCollapsed(computeCollapsedDirs(tree, settings.autoCollapsed, 0))}
+          onRevealActive={revealActiveFile}
+          onLoadPinnedDir={loadPinnedDir}
           setViewMode={setViewMode}
           openFile={openFile}
           openInNewTab={openInNewTab}
